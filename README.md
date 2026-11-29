@@ -17,9 +17,14 @@
 
 > [!IMPORTANT]
 > **I've stopped working on FAF's integration. The engine itself stays supported here.**
-> This engine was offered to FAF to test and integrate. It hasn't been taken up, and I've had more complaints than bug reports, so I'm done putting my time into FAF's side of it.
 >
-> Development continues in this repository for everyone who wants to use it. The engine plays the same games as FAF's own exe, so it can see FAF's games and join them, and anyone can host their own FAF-compatible setup with it, including the client-server mode (a dedicated server that runs the game for every player), which FAF was sceptical of and never used.
+> - **I rebuilt the engine and offered it to FAF for free.** It plays FAF's games bit for bit like FAF's exe.
+> - **I did the integration work in FAF's projects myself.** Some of it was merged. The rest waits, including five game-code fixes ([fa#7414](https://github.com/FAForever/fa/pull/7414) to [fa#7418](https://github.com/FAForever/fa/pull/7418)) with no maintainer review since 16 November.
+> - **One maintainer decided the engine had to live in FAF's own fork, [FAForever/faf-re](https://github.com/FAForever/faf-re), without asking me.** They didn't rebuild it, but they forked it and handed me admin rights there, and every objection got the same answer: you have admin rights, go work there.
+> - **Some reports end at the report.** In [#488](https://github.com/Draiget/scfa-re/issues/488) the fixes shipped the next day, and the reporter would test them only once they're on FAF Develop.
+> - **From my side, they simply don't need it.** The engine is dismissed on principle because they didn't build it themselves. I'm not putting up with the toxicity that comes with it. I build this for the players who want it, not for the loudest few who seem to run the community.
+>
+> Development continues here for everyone who wants it. The engine joins the same games through the same FAF services, so it doesn't split the player base. Its own launcher means work on the game, client and server together (the dedicated server above all) no longer waits on anyone's review. Anyone can host a FAF-compatible setup with it, including the client-server mode (a dedicated server that runs the game for every player), which FAF was sceptical of and never used.
 >
 > - This repository and its releases are the only official source.
 > - I don't make releases for forks, review their changes or answer for their builds.
