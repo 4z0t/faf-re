@@ -189,7 +189,11 @@ function Build(launcher, page)
         self.top = 0
         local feed = self:Feed()
         if not feed.posts then
-            self:Load() -- its first post is read once it is in
+            -- Its first post is read once it is in; meanwhile the reader is empty, not the last tab's post.
+            self.chosen = nil
+            self.chosenTab = nil
+            self.document:SetBlocks({})
+            self:Load()
         elseif feed.posts[1] and self.chosenTab ~= key then
             self:Choose(feed.posts[1])
         end
@@ -478,7 +482,12 @@ function Build(launcher, page)
     function view:Choose(post)
         self.chosen = post
         self.chosenTab = self.tab
-        self.document:SetBlocks(Blocks(post.html))
+        -- A post with no text on the website (its words are elsewhere, behind its link) says so.
+        local blocks = Blocks(post.html)
+        if table.getn(blocks) == 0 then
+            blocks = Blocks('<p>This post has no text of its own. Open it on the website to see it.</p>')
+        end
+        self.document:SetBlocks(blocks)
         self:Paint()
     end
 
