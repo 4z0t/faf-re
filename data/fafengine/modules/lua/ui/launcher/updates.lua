@@ -157,6 +157,28 @@ function Updates:Notify(title, text, action)
     end
 end
 
+--- How a downloaded release fits the FAF game version FAF plays (FafUpdate_State's versions from its release.json):
+--- '' when it was tested on it, else one sentence saying how far it is from it.
+function ReleaseFit(state, faf)
+    if not state or not faf then
+        return ''
+    end
+    for _, version in state.testedGameVersions or {} do
+        if version == faf then
+            return ''
+        end
+    end
+    if (state.latestGameVersion or 0) > 0 and faf > state.latestGameVersion then
+        return ' It doesn\'t carry the engine changes of game version ' .. faf .. ', which FAF plays, either.'
+    end
+    local tested = {}
+    for _, version in state.testedGameVersions or {} do
+        table.insert(tested, tostring(version))
+    end
+    return ' Its parity run tested game version ' .. (tested[1] and table.concat(tested, ', ') or 'none') ..
+        '; FAF plays ' .. faf .. '.'
+end
+
 --- The newest release: downloaded and installed by itself when it can be, else the notice with the download page.
 function Updates:Offer(newest)
     local running = self:Running()
@@ -211,8 +233,11 @@ function Updates:PollStaging()
         self.armed = ok and 'exit' or false
         if ok then
             LOG('LAUNCHER: updates: ' .. self.staging .. ' installs when the game closes')
-            self:Notify(self.staging .. ' is ready', 'It installs when you close the game. Click to restart now.',
-                function() self:RestartNow() end)
+            self.fit = ReleaseFit(state, FafGameVersion())
+            LOG('LAUNCHER: updates: ' .. self.staging .. ' against FAF\'s game version:' ..
+                (self.fit ~= '' and self.fit or ' tested on it'))
+            self:Notify(self.staging .. ' is ready', 'It installs when you close the game. Click to restart now.' ..
+                self.fit, function() self:RestartNow() end)
             -- /fafre_update_restart_test: Restart now, as a click on the notice.
             if HasCommandLineArg('/fafre_update_restart_test') then
                 self:RestartNow()
@@ -337,7 +362,7 @@ function Updates:Open(list, heading)
     LayoutHelpers.AtBottomIn(later, panel, 20)
     local hintText = 'Install it the way you installed this build; your settings stay.'
     if self.armed == 'exit' then
-        hintText = tostring(self.staging) .. ' is downloaded: it installs when you close the game.'
+        hintText = tostring(self.staging) .. ' is downloaded: it installs when you close the game.' .. (self.fit or '')
     elseif self.staging and self.stageState and self.stageState.state == 'working' then
         local total = self.stageState.total or 0
         hintText = 'Downloading ' .. tostring(self.staging) .. (total > 0 and string.format(' (%d %%)',
@@ -403,10 +428,16 @@ function Updates:StartChecks()
         return
     end
     local ok, info = pcall(function() return GetEngineInfo() end)
-    local note = ok and VersionNote(info, FafGameVersion())
+    local faf = FafGameVersion()
+    local note = ok and VersionNote(info, faf)
     if note then
         LOG('LAUNCHER: updates: ' .. note)
-        self:Notify('Game version ' .. tostring(FafGameVersion()) .. ' not tested', note, function() self:Open() end)
+        -- As a notice once per FAF game version and build: the same one each start would only be noise.
+        local key = tostring(faf) .. ' ' .. tostring(info and info.Version)
+        if Prefs.GetFromCurrentProfile('fafre_version_note') ~= key then
+            Prefs.SetToCurrentProfile('fafre_version_note', key)
+            self:Notify('Game version ' .. tostring(faf) .. ' not tested', note, function() self:Open() end)
+        end
     end
 end
 

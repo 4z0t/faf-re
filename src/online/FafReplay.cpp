@@ -239,6 +239,9 @@ namespace faf::online
         for (const auto& [key, mod] : mods.members) {
           if (mod.kind == JsonNode::Kind::Object && !mod.String("name").empty()) {
             summary.mods.push_back(mod.String("name"));
+            if (!mod.String("uid").empty()) {
+              summary.modUids.push_back(mod.String("uid"));
+            }
           }
         }
       }

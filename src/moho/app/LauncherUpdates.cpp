@@ -34,6 +34,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "gpg/core/algorithms/MD5.h"
@@ -192,6 +193,11 @@ namespace
     std::string message;        ///< why it failed
     std::string key;            ///< what it was asked for: the release tag, "<mod>-<version>"
     std::string result;         ///< ready: the staging folder, the init file
+    /// An update: the FAF game versions its release.json says (faf_game_versions): tested by its parity run, covered
+    /// by its replay checks, and the newest whose engine patches it carries (0 when unknown).
+    std::vector<int> tested;
+    std::vector<int> replayChecked;
+    int latest = 0;
 
     void Set(
       const std::string& state_,
@@ -267,6 +273,21 @@ namespace
     SetField(L, "result", task.result);
     SetField(L, "received", static_cast<double>(task.received.load()));
     SetField(L, "total", static_cast<double>(task.total.load()));
+    SetField(L, "latestGameVersion", static_cast<double>(task.latest));
+    const std::pair<const char*, const std::vector<int>*> lists[] = {
+      {"testedGameVersions", &task.tested},
+      {"replayChecked", &task.replayChecked},
+    };
+    for (const auto& [name, list] : lists) {
+      lua_pushstring(L, name);
+      lua_newtable(L);
+      int index = 1;
+      for (const int version : *list) {
+        lua_pushnumber(L, static_cast<lua_Number>(version));
+        lua_rawseti(L, -2, index++);
+      }
+      lua_rawset(L, -3);
+    }
   }
 
   /** A whole small download (a list, a signature): the body of a 200 answer, or why there is none. */
@@ -552,6 +573,25 @@ namespace
     const auto manifest = ParseJson(*manifestText);
     if (!manifest || manifest->String("tag") != tag || manifest->Number("schema") != 1.0) {
       return std::unexpected(tag + "'s release.json is for another release, or of another kind");
+    }
+    // The FAF game versions it says, for the launcher's notice (FafUpdate_State).
+    if (const JsonNode* const versions = manifest->Get("faf_game_versions"); versions != nullptr) {
+      std::lock_guard<std::mutex> guard(task.lock);
+      const std::pair<const char*, std::vector<int>*> lists[] = {
+        {"tested", &task.tested},
+        {"replay_checked", &task.replayChecked},
+      };
+      for (const auto& [field, list] : lists) {
+        list->clear();
+        if (
+          const JsonNode* const items = versions->Get(field); items != nullptr && items->kind == JsonNode::Kind::Array
+        ) {
+          for (const JsonNode& item : items->items) {
+            list->push_back(static_cast<int>(item.number));
+          }
+        }
+      }
+      task.latest = static_cast<int>(versions->Number("latest"));
     }
     const auto package = ManifestFile(*manifest, "package", PackageSystem());
     const auto setup = ManifestFile(*manifest, "setup", SetupSystem());
@@ -1127,6 +1167,14 @@ namespace
       folder.clear();
     }
     SetField(L, "map", folder);
+    // The sim mods it was played with, by uid (FAF's client downloads them before it plays: ReplayRunner.java).
+    lua_pushstring(L, "mods");
+    lua_newtable(L);
+    for (std::size_t i = 0; i < summary->modUids.size(); ++i) {
+      lua_pushstring(L, summary->modUids[i].c_str());
+      lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_rawset(L, -3);
     return 1;
   }
 

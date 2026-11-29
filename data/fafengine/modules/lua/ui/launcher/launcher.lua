@@ -2749,7 +2749,27 @@ function Launcher:WatchReplay(path, onStatus)
         self.mapTried[path] = true
         return self:FetchReplayMap(path, wanted.map, onStatus)
     end
-    if wanted and (wanted.version or 0) > 0 and loaded and rawget(_G, 'FafOnline_PlayReplayOn') and
+    -- Its sim mods, the ones not on this computer, from FAF's mod vault (as FAF's client does).
+    self.modsTried = self.modsTried or {}
+    local missing = {}
+    if wanted and wanted.mods and wanted.mods[1] and not self.modsTried[path] and rawget(_G, 'FafLibrary_InstallMod') then
+        local okAll, all = pcall(function() return import('/lua/mods.lua').AllMods() end)
+        for _, uid in wanted.mods do
+            if okAll and type(all) == 'table' and not all[uid] then
+                table.insert(missing, uid)
+            end
+        end
+    end
+    if missing[1] then
+        self.modsTried[path] = true
+        return self:FetchReplayMods(path, missing, onStatus)
+    end
+    -- Only versions this engine carries the engine patches of, from the oldest on: an older replay can't play as
+    -- recorded on any files, so it plays on the loaded ones as before.
+    local okInfo, info = pcall(function() return GetEngineInfo() end)
+    local oldest = okInfo and info and info.OldestGameVersion or 0
+    if wanted and (wanted.version or 0) >= oldest and (wanted.version or 0) > 0 and loaded and
+        rawget(_G, 'FafOnline_PlayReplayOn') and
         (wanted.version ~= loaded or wanted.mod ~= wanted.loadedMod) and not self.ownFilesTried[path] then
         return self:WatchOnOwnFiles(path, wanted, onStatus)
     end
@@ -2816,6 +2836,60 @@ function Launcher:FetchReplayMap(path, folder, onStatus)
         end
         LOG('LAUNCHER: installed the map ' .. folder .. ' for the replay')
         Widgets.ForgetScenario(folder)
+        local ok, err = self:WatchReplay(path, onStatus)
+        if not ok then
+            Say('Can\'t watch it: ' .. tostring(err), true)
+        end
+    end)
+    return true
+end
+
+--- A replay's sim mods from FAF's mod vault (each version by uid), installed where the game sees them at once; then
+--- Watch goes on. One the vault doesn't have: it says so, and Watch again plays without it.
+function Launcher:FetchReplayMods(path, uids, onStatus)
+    local function Say(text, bad)
+        if onStatus then
+            pcall(onStatus, text, bad)
+        end
+    end
+    local function Wait(id)
+        local state = FafLibrary_Job(id)
+        while state and state.state == 'working' do
+            WaitSeconds(0.25)
+            state = FafLibrary_Job(id)
+        end
+        return state
+    end
+    if not rawget(_G, 'FafLibrary_Api') then
+        return false, 'the replay\'s sim mods aren\'t here, and FAF\'s mod vault can\'t be asked'
+    end
+    LOG('LAUNCHER: the replay ' .. tostring(path) .. ' needs ' .. table.getn(uids) .. ' sim mod(s): ' ..
+        table.concat(uids, ', '))
+    ForkThread(function()
+        local failures = {}
+        for index, uid in uids do
+            Say('Getting the replay\'s sim mods from FAF\'s mod vault (' .. index .. ' of ' .. table.getn(uids) .. ')...')
+            local id, why = FafLibrary_Api('/data/modVersion', { filter = 'uid=="' .. uid .. '"', ['page[size]'] = '1' })
+            local state = id and Wait(id)
+            local version = state and state.state == 'done' and state.data and state.data.data and state.data.data[1]
+            local url = version and version.attributes and version.attributes.downloadUrl
+            if url then
+                local job, err = FafLibrary_InstallMod({ url = url, uid = uid })
+                state = job and Wait(job)
+                if not job or not state or state.state ~= 'done' then
+                    table.insert(failures, uid .. ' (' .. tostring(err or (state and state.message)) .. ')')
+                end
+            else
+                table.insert(failures, uid .. ' (' .. tostring(why or 'not in FAF\'s mod vault') .. ')')
+            end
+        end
+        if failures[1] then
+            WARN('LAUNCHER: the replay\'s sim mods: ' .. table.concat(failures, ', '))
+            Say('Can\'t watch it yet: ' .. table.getn(failures) .. ' sim mod(s) didn\'t download: ' ..
+                table.concat(failures, ', ') .. '. Watch again tries it without them.', true)
+            return
+        end
+        LOG('LAUNCHER: installed the replay\'s sim mods')
         local ok, err = self:WatchReplay(path, onStatus)
         if not ok then
             Say('Can\'t watch it: ' .. tostring(err), true)
@@ -4164,6 +4238,11 @@ function CreateUI(buildFafMenu)
         local file = GetCommandLineArg('/fafre_watch_test', 1)[1]
         ForkThread(function()
             WaitSeconds(2)
+            local info = rawget(_G, 'FafGameFiles_ReplayVersion') and FafGameFiles_ReplayVersion(file)
+            if info then
+                LOG('LAUNCHER TEST: watch: the replay says ' .. tostring(info.mod) .. ' ' .. tostring(info.version) ..
+                    ', map ' .. tostring(info.map) .. ', sim mods ' .. table.concat(info.mods or {}, ', '))
+            end
             local ok, why = launcher:WatchReplay(file, function(text, bad)
                 LOG('LAUNCHER TEST: watch: ' .. tostring(text) .. (bad and ' (bad)' or ''))
             end)

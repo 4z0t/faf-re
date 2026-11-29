@@ -33,6 +33,7 @@ namespace faf::online
     std::string version;              ///< "Supreme Commander v1.50.3841"
     std::string map;                  ///< the scenario's path, /maps/<folder>/<folder>_scenario.lua
     std::vector<std::string> mods;    ///< the sim mods' names
+    std::vector<std::string> modUids; ///< their uids, as FAF's mod vault knows them (where the replay has one)
     std::vector<std::string> players; ///< the command sources: each player who recorded commands, observers too
     /** The game's length in beats (10 a game second): the sum of its advance messages; -1 when not counted. */
     long long beats = -1;
