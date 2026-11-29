@@ -370,8 +370,23 @@ jobs:
         run: |
           # The exes also ship on their own, for replacing one that is already installed.
           (cd zips && for z in faf-engine-*.zip; do unzip -j -o "$z" 'main*.exe'; done && sha256sum faf-engine-*.zip faf-engine-*.tar.gz main*.exe scfa-re-setup* > SHA256SUMS.txt)
+          # What the game's updater and setup read: every file with its SHA-256, and the FAF game versions this
+          # release was tested on (tools/release/README.md).
+          python tools/release/release_manifest.py --out zips/release.json
           python tools/release/nightly_notes.py --out notes.md --player-notes player-notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
+      # The signature the game and setup check before they install a release by themselves. Without the key the
+      # release still goes out, and players are told an update exists instead of getting it installed.
+      - env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        working-directory: tools
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::warning::RELEASE_SIGNING_KEY is not set: release.json goes out unsigned, and nothing installs it by itself"
+            exit 0
+          fi
+          go run ./cmd/release-sign -in ../zips/release.json -out ../zips/release.json.sig
+          go run ./cmd/release-sign -verify -in ../zips/release.json -sig ../zips/release.json.sig
       - uses: actions/upload-artifact@v7
         with:
           name: notes
@@ -385,7 +400,7 @@ jobs:
           SHA: ${{ needs.plan.outputs.sha }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          gh release create "$TAG" zips/faf-engine-*.zip zips/faf-engine-*.tar.gz zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt player-notes.md --target "$SHA" --latest \
+          gh release create "$TAG" zips/faf-engine-*.zip zips/faf-engine-*.tar.gz zips/main*.exe zips/scfa-re-setup* zips/SHA256SUMS.txt zips/release.json* player-notes.md --target "$SHA" --latest \
             --title "$TAG x64\\x86\\Linux" --notes-file notes.md
           gh release view "$TAG" --json tagName,isPrerelease,url | tee -a "$GITHUB_STEP_SUMMARY"
 

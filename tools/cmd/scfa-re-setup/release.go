@@ -77,7 +77,26 @@ func resolvePackage(s *system, o options) (*pkgSource, error) {
 		return nil, fmt.Errorf("%s of release %s doesn't list %s", sumsName, rel.Tag, name)
 	}
 	fmt.Printf("Found %s (%d MB).\n", rel.Tag, pkg.Size>>20)
-	return &pkgSource{tag: rel.Tag, name: name, url: pkg.URL, size: pkg.Size, sha256: digest}, nil
+	p := &pkgSource{tag: rel.Tag, name: name, url: pkg.URL, size: pkg.Size, sha256: digest}
+	// Releases after 2026.11.016 carry a signed release.json; one that is there must check.
+	if m, sig := findAsset(rel.Assets, "release.json"), findAsset(rel.Assets, "release.json.sig"); m != nil && sig != nil {
+		data, err := getSmall(m.URL)
+		if err != nil {
+			return nil, fmt.Errorf("can't read release.json: %w", err)
+		}
+		signature, err := getSmall(sig.URL)
+		if err != nil {
+			return nil, fmt.Errorf("can't read release.json.sig: %w", err)
+		}
+		manifest, err := checkManifest(data, signature)
+		if err != nil {
+			return nil, err
+		}
+		if err := takeDigest(p, manifest); err != nil {
+			return nil, err
+		}
+	}
+	return p, nil
 }
 
 // localPackage takes a package file given with --package, and the SHA256SUMS.txt next to it if any.

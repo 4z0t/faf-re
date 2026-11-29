@@ -177,3 +177,13 @@ func pauseIfOwnConsole() {
 		bufio.NewReader(os.Stdin).ReadString('\n')
 	}
 }
+
+// waitForProcess blocks until process pid has ended (at once when it has already, or can't be opened).
+func waitForProcess(pid int) {
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(h)
+	windows.WaitForSingleObject(h, windows.INFINITE)
+}

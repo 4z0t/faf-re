@@ -17,3 +17,4 @@ func engineRunning(exe string) (bool, error)      { return false, nil }
 func createShortcuts(s *system) ([]string, error) { return nil, errors.New("unsupported") }
 func afterInstall(s *system)                      {}
 func pauseIfOwnConsole()                          {}
+func waitForProcess(pid int)                      {}

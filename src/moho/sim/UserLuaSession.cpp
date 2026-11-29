@@ -3,6 +3,12 @@
 #include "moho/sim/UserLuaPrivate.h"
 #include "gpg/core/diagnostics/BuildInfo.h"
 #include "moho/ui/UiDisplayScale.h"
+#include "moho/sim/FafGameVersion.h"
+
+#include <algorithm>
+#include <charconv>
+#include <string_view>
+#include <system_error>
 
 namespace
 {
@@ -2247,6 +2253,31 @@ namespace
     lua_pushstring(rawState, "Commit");
     lua_pushstring(rawState, gpg::diag::BuildCommitShort());
     lua_rawset(rawState, -3);
+    // The FAF game versions this build's replay parity checks play ({3835, 3840}), and the range of
+    // versions whose engine patches it carries: the launcher compares FAF's running version with them.
+    lua_pushstring(rawState, "TestedGameVersions");
+    lua_newtable(rawState);
+    {
+      int index = 1;
+      const std::string_view list = gpg::diag::BuildTestedGameVersions();
+      for (std::size_t at = 0; at < list.size();) {
+        const std::size_t end = std::min(list.find(',', at), list.size());
+        int version = 0;
+        const auto [next, error] = std::from_chars(list.data() + at, list.data() + end, version);
+        if (error == std::errc{} && next == list.data() + end) {
+          lua_pushnumber(rawState, static_cast<lua_Number>(version));
+          lua_rawseti(rawState, -2, index++);
+        }
+        at = end + 1;
+      }
+    }
+    lua_rawset(rawState, -3);
+    lua_pushstring(rawState, "OldestGameVersion");
+    lua_pushnumber(rawState, static_cast<lua_Number>(moho::kFafGameVersionOldestSupported));
+    lua_rawset(rawState, -3);
+    lua_pushstring(rawState, "LatestGameVersion");
+    lua_pushnumber(rawState, static_cast<lua_Number>(moho::kFafGameVersionLatest));
+    lua_rawset(rawState, -3);
     return 1;
   }
 
@@ -2280,8 +2311,9 @@ namespace
       &ReplayTimelineBinding<&GetEngineInfoBody>,
       nullptr,
       "<global>",
-      "table GetEngineInfo() - the engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit. "
-      "Absent on the original executable."
+      "table GetEngineInfo() - the engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit, "
+      "TestedGameVersions (the FAF game versions its replay checks play), OldestGameVersion and LatestGameVersion "
+      "(the FAF game versions whose engine patches it carries). Absent on the original executable."
     );
     static CScrLuaBinder total(
       moho::SCR_UserLuaInitSet(),

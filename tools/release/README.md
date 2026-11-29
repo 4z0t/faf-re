@@ -11,6 +11,20 @@ The [Nightly release workflow](../../.github/workflows/nightly-release.yml) publ
 | `check-linux` | Loads that package in the plain container images of Ubuntu 22.04 and 24.04, Debian 12, AlmaLinux 9, Fedora, Arch and openSUSE Tumbleweed ([linux/check-package.sh](linux/check-package.sh)); the release waits for it |
 | `release` | Writes the notes ([nightly_notes.py](nightly_notes.py)): the parity counts, every commit since the previous release or nightly, and the checksums; and `player-notes.md`, the notes for players (below). Publishes them with the zips and the two exes on their own as a full release marked as the latest, so the repository's release link and `/releases/latest` point at it |
 
+## release.json and its signature
+
+Every release also carries `release.json` ([release_manifest.py](release_manifest.py)): each file with its SHA-256, which file is the package for which system (`windows-x64`, `windows-x86`, `linux-x64`) and which is the setup for Windows and Linux, and the FAF game versions:
+
+| Field | What |
+|---|---|
+| `faf_game_versions.tested` | the game version this release's own parity run played (the parity plan's `game_version`, from its corpus), with that run's counts under `parity` |
+| `faf_game_versions.replay_checked` | the game versions this commit's replay checks cover: one per corpus in [tools/parity-data/corpus](../parity-data/corpus). The exe has the same list built in (`GetEngineInfo().TestedGameVersions`, the version resource's `FafTestedGameVersions`, the log's second line) |
+| `faf_game_versions.oldest`, `latest` | the game versions whose engine patches the engine carries (`src/moho/sim/FafGameVersion.h`) |
+
+The notes say the same in one line ("Tested on FAF game version …"). The release job signs `release.json` with the project's Ed25519 key, the repository secret `RELEASE_SIGNING_KEY` ([tools/cmd/release-sign](../cmd/release-sign)), and publishes the 64-byte signature as `release.json.sig`. The public key is [release-signing.pub.pem](release-signing.pub.pem), compiled into setup ([tools/releasesig](../releasesig)) and the game (`src/moho/app/ReleaseSigning.h`); `go test ./releasesig` checks that the three agree. Without the secret the release goes out unsigned, with a warning.
+
+The game updates itself only from a signed release: with "Update automatically" on (the default) the launcher downloads the newest release's package and setup, checks the signature and each SHA-256, and starts that setup, which waits for the game to close, installs it with its undo, and starts the game again when the player chose Restart now (`src/moho/app/LauncherUpdates.cpp`, `data/fafengine/modules/lua/ui/launcher/updates.lua`). A development build never installs a release over itself. Setup checks a release's `release.json` too when the release has one.
+
 [parity_gate.py](parity_gate.py) decides from the parity report: it divides the new desyncs (a `desync` verdict that the expected file doesn't list) by the replays that reached a checksum verdict (`pass`, `desync`, `expected-desync`), and cancels the release when that is more than 5 %, or when no replay reached one. Crashes, timeouts and other failures don't count. A release published with new failures says so in its notes and names them ([nightly_notes.py](nightly_notes.py)). A parity run that failed publishes nothing, and neither does a parity run started by hand, which may have played any commit or set.
 
 ## Notes for players

@@ -129,6 +129,9 @@ func install(s *system, o options, p *pkgSource) error {
 	// A replaced file setup didn't put there is someone else's: keep it for --uninstall.
 	originals := filepath.Join(s.installDir, originalsName)
 	for _, rel := range replaced {
+		if o.adopt {
+			break // --adopt: what the package replaces is an earlier install of the engine
+		}
 		if contains(old.Files, rel) || contains(m.Originals, rel) {
 			continue
 		}

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -241,3 +242,18 @@ func afterInstall(s *system) {
 }
 
 func pauseIfOwnConsole() {}
+
+// waitForProcess blocks until process pid has ended: its /proc entry goes, or it is a zombie no one reaped yet.
+func waitForProcess(pid int) {
+	for {
+		data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+		if err != nil {
+			return
+		}
+		// pid (comm) state ...: the state follows the last ')'.
+		if i := strings.LastIndexByte(string(data), ')'); i >= 0 && i+2 < len(data) && data[i+2] == 'Z' {
+			return
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}

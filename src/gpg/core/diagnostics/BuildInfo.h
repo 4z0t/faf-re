@@ -35,6 +35,11 @@ namespace gpg::diag
   /// for local edits), or the short commit alone when it has no such tag.
   [[nodiscard]] const char* BuildVersion() noexcept;
 
+  /// The FAF game versions this build's replay parity checks play, comma-separated and ascending
+  /// ("3835,3840"): one per corpus in tools/parity-data/corpus (cmake/FafBuildInfo.cmake). Empty
+  /// for a build from a checkout without tools/.
+  [[nodiscard]] const char* BuildTestedGameVersions() noexcept;
+
   /// One line for logs and reports: "a48d131-dirty x64 Release (master, v1.1.1-186-ga48d131-dirty)".
   [[nodiscard]] const char* BuildIdentity() noexcept;
 } // namespace gpg::diag

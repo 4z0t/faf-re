@@ -131,6 +131,22 @@ if(CMAKE_SCRIPT_MODE_FILE)
   string(APPEND _text "#define FAF_BUILD_ARCH \"${FAF_ARCH}\"\n")
   string(APPEND _text "#define FAF_BUILD_CONFIG \"${FAF_CONFIG}\"\n")
 
+  # The FAF game versions this build's replay parity checks play: one corpus per version,
+  # tools/parity-data/corpus/<version>.tsv.gz (tools/parity-data/README.md). The exe reports them
+  # (GetEngineInfo().TestedGameVersions, the version resource) and the launcher compares FAF's
+  # running version with them. Empty when the checkout has no tools/ folder.
+  file(GLOB _corpora "${FAF_SOURCE_DIR}/tools/parity-data/corpus/*.tsv.gz")
+  set(_tested "")
+  foreach(_corpus IN LISTS _corpora)
+    get_filename_component(_name "${_corpus}" NAME)
+    if(_name MATCHES "^([0-9]+)[.]tsv[.]gz$")
+      list(APPEND _tested "${CMAKE_MATCH_1}")
+    endif()
+  endforeach()
+  list(SORT _tested COMPARE NATURAL)
+  list(JOIN _tested "," _tested)
+  string(APPEND _text "#define FAF_TESTED_GAME_VERSIONS \"${_tested}\"\n")
+
   file(WRITE "${FAF_OUT}.tmp" "${_text}")
   file(COPY_FILE "${FAF_OUT}.tmp" "${FAF_OUT}" ONLY_IF_DIFFERENT)
   file(REMOVE "${FAF_OUT}.tmp")

@@ -32,6 +32,17 @@ usage: scfa-re-setup [options]
   --no-shortcut    don't add a desktop or menu shortcut
   --uninstall      remove what an earlier run installed, and its shortcuts
   -y, --yes        don't ask; on Windows, don't wait for Enter at the end
+
+Used by the game's updater, which starts setup and then quits:
+
+  --wait-pid PID       wait for that process (the game) to end before anything else
+  --manifest FILE      the release's release.json; its signature (FILE.sig) must check against the
+                       release key, and the package must have the SHA-256 it lists
+  --adopt              files the package replaces are an earlier install of the engine: none are
+                       kept aside for --uninstall
+  --relaunch-file FILE once done (installed or not), start the program FILE names ({program, args}),
+                       if FILE exists then
+  --result FILE        write the outcome there as JSON ({tag, ok, message})
 `
 
 type options struct {
@@ -44,6 +55,12 @@ type options struct {
 	noShortcut bool
 	uninstall  bool
 	yes        bool
+
+	waitPid      int
+	manifest     string
+	adopt        bool
+	relaunchFile string
+	resultFile   string
 }
 
 func main() {
@@ -60,6 +77,11 @@ func main() {
 	fs.BoolVar(&o.uninstall, "uninstall", false, "")
 	fs.BoolVar(&o.yes, "yes", false, "")
 	fs.BoolVar(&o.yes, "y", false, "")
+	fs.IntVar(&o.waitPid, "wait-pid", 0, "")
+	fs.StringVar(&o.manifest, "manifest", "", "")
+	fs.BoolVar(&o.adopt, "adopt", false, "")
+	fs.StringVar(&o.relaunchFile, "relaunch-file", "", "")
+	fs.StringVar(&o.resultFile, "result", "", "")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			os.Exit(0)
@@ -70,7 +92,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "unexpected argument %q\n\n%s", fs.Arg(0), usage)
 		os.Exit(2)
 	}
-	code := run(o)
+	code := runUpdate(o)
 	if !o.yes {
 		pauseIfOwnConsole()
 	}
@@ -97,6 +119,13 @@ func run(o options) int {
 	failed := printChecks(results)
 	if failed > 0 {
 		fmt.Printf("\n%d check(s) failed; nothing was installed. Fix the ones marked [!!] and run setup again.\n", failed)
+		failure = fmt.Sprintf("%d of setup's checks failed", failed)
+		for _, r := range results {
+			if !r.ok && !r.warn {
+				failure += ": " + r.name + " (" + r.detail + ")"
+				break
+			}
+		}
 		return 1
 	}
 	if o.check {
@@ -105,10 +134,14 @@ func run(o options) int {
 	}
 
 	pkg, err := resolvePackage(sys, o)
+	if err == nil && o.manifest != "" {
+		err = applyManifest(pkg, o.manifest)
+	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "\nerror:", err)
+		fail(err)
 		return 1
 	}
+	installedTag = pkg.tag
 	if m, err := readManifest(sys.installDir); err == nil && m.Version == pkg.tag && !o.yes {
 		if !ask(fmt.Sprintf("\n%s is already installed in %s. Install it again?", pkg.tag, sys.installDir), false) {
 			return 0
@@ -121,7 +154,7 @@ func run(o options) int {
 	}
 
 	if err := install(sys, o, pkg); err != nil {
-		fmt.Fprintln(os.Stderr, "\nerror:", err)
+		fail(err)
 		fmt.Fprintln(os.Stderr, "The previous install, if there was one, was left as it was.")
 		return 1
 	}

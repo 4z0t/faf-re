@@ -74,6 +74,21 @@ def parity_line():
     return text + "."
 
 
+def tested_line():
+    """The FAF game versions the release was tested on, from zips/release.json (tools/release/release_manifest.py)."""
+    if not os.path.isfile("zips/release.json"):
+        return None
+    with open("zips/release.json", encoding="utf-8") as f:
+        versions = json.load(f)["faf_game_versions"]
+    tested = ", ".join(str(v) for v in versions["tested"])
+    text = ("**Tested on FAF game version %s** (the replay parity run above). " % tested if tested
+            else "No parity run tested this build on a FAF game version. ")
+    checked = ", ".join(str(v) for v in versions["replay_checked"])
+    text += ("This build's replay checks cover game versions %s, and it carries the engine patches of %d to %d."
+             % (checked, versions["oldest"], versions["latest"]))
+    return text
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True)
@@ -102,6 +117,8 @@ def main():
         lines = ["A nightly build of master at [`%s`](%s/commit/%s). It has had no testing beyond the checks below."
                  % (sha[:7], REPO, sha), "",
                  parity_line(), ""]
+    if tested_line():
+        lines += [tested_line(), ""]
     lines += ([os.environ["NOTE"], ""] if os.environ.get("NOTE") else []) + [
              "## Changes since %s (%d)" % (previous, len(commits)), ""]
     lines += shown or ["No commits."]

@@ -138,6 +138,7 @@ bool IWinApp::AppInitCommonServices()
   // Engine addition (issue #215): the commit this exe was built from, as the log's
   // first line, after the `/log` target exists so the line lands in the .sclog.
   gpg::Logf("Engine build: %s", gpg::diag::BuildIdentity());
+  gpg::Logf("Engine replay-tested on FAF game versions: %s", gpg::diag::BuildTestedGameVersions());
 
 #if FAFRE_ARCH_64BIT
   // x64 port test mode, not in the binary; see gpg::LogHighMemoryReservation.
