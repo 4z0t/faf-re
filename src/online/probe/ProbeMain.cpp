@@ -4,6 +4,7 @@
 //   faf-online-probe list [--seconds 15] [--games]
 //   faf-online-probe host --title <text> --map <folder> [--mod faf] [--password <text>] [--seconds 15]
 //   faf-online-probe join --uid <id> [--password <text>] [--seconds 15]
+//   faf-online-probe api [--path /data/featuredMod] [--out <file>]   (one signed-in GET of FAF's API)
 //
 // Sign-in: --token-file <file> (a refresh token sealed for this user; default
 // %LOCALAPPDATA%\faf-re\online\probe.token), signing in by device code when it holds none; --import-plain-token <file>
@@ -25,6 +26,7 @@
 
 #include "online/FafAuth.h"
 #include "online/FafLobby.h"
+#include "platform/Http.h"
 #include "platform/SecretStore.h"
 
 namespace
@@ -86,7 +88,7 @@ int main(
     return Usage();
   }
   const std::string command = argv[1];
-  if (command != "list" && command != "host" && command != "join") {
+  if (command != "list" && command != "host" && command != "join" && command != "api") {
     return Usage();
   }
   std::map<std::string, std::string> options;
@@ -181,6 +183,32 @@ int main(
       return access.empty() ? std::expected<std::string, std::string>(std::unexpected("signed out"))
                             : std::expected<std::string, std::string>(access);
     };
+  }
+
+  // --- api: one signed-in GET of FAF's API, its answer printed or saved (--out)
+  // ------------------------------------------------------------------------------------------------------
+  if (command == "api") {
+    const auto access = tokens();
+    if (!access) {
+      std::printf("RESULT fail: %s\n", access.error().c_str());
+      return 1;
+    }
+    platform::http::Call call;
+    call.url = endpoints.apiUrl + option("--path", "/data/featuredMod");
+    call.headers = "Accept: application/vnd.api+json\r\nAuthorization: Bearer " + *access + "\r\n";
+    long status = 0;
+    std::string body;
+    if (const auto sent = platform::http::Request(call, status, body); !sent) {
+      std::printf("RESULT fail: %s\n", sent.error().c_str());
+      return 1;
+    }
+    std::printf("HTTP %ld, %zu bytes from %s\n", status, body.size(), call.url.c_str());
+    if (const std::string out = option("--out"); !out.empty()) {
+      std::ofstream(out, std::ios::binary | std::ios::trunc) << body;
+    } else {
+      std::printf("%s\n", body.c_str());
+    }
+    return status == 200 ? 0 : 1;
   }
 
   // --- the lobby
