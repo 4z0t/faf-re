@@ -609,7 +609,10 @@ namespace lua
     // checkable against this line - either no VM ever opened on this run
     // (early crash) or the registry is broken.
     gpg::diag::DiagLine(
-      "[LUA] VM opened: %p (tid %lu, total %d)", state, ::GetCurrentThreadId(), static_cast<int>(count + 1)
+      "[LUA] VM opened: %p (tid %lu, total %d)",
+      static_cast<const void*>(state),
+      static_cast<unsigned long>(::GetCurrentThreadId()),
+      static_cast<int>(count + 1)
     );
   }
 
