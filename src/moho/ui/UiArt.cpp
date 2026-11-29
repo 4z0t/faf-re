@@ -727,7 +727,11 @@ namespace moho::uiart
         // The box's signed distance: negative inside, 0 on its edge.
         const double qx = std::abs(x + 0.5 - halfW) - (halfW - r);
         const double qy = std::abs(y + 0.5 - halfH) - (halfH - r);
-        const double outside = std::hypot(std::max(qx, 0.0), std::max(qy, 0.0));
+        // sqrt, not std::hypot: glibc 2.35 versioned hypot anew, and the Linux package must run on glibc 2.34 (#394).
+        // These are pixel distances, far from where hypot's overflow care matters.
+        const double ox = std::max(qx, 0.0);
+        const double oy = std::max(qy, 0.0);
+        const double outside = std::sqrt(ox * ox + oy * oy);
         const double signedDistance = outside + std::min(std::max(qx, qy), 0.0) - r;
         const double outer = std::clamp(0.5 - signedDistance, 0.0, 1.0);
         const double inner = borderWidth > 0.0f ? std::clamp(0.5 - (signedDistance + borderWidth), 0.0, 1.0) : outer;
