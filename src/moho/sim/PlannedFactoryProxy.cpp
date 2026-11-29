@@ -177,8 +177,14 @@ namespace moho
       unit->mVariableData.mFractionComplete = 0.0f;
       unit->mVariableData.mHealth = 0.0f;
       unit->mVariableData.mMaxHealth = 0.0f;
+      // The constructor leaves the intel word to the first `UpdateUnitData` (retail 0x008BF420 writes nothing at
+      // +0x3E0 either), and this unit never gets one, so it is set whole here. 0x10 (seen, has unit data): the
+      // rollover info and the unit view show the blueprint. 0x20: no strategic icon. Not 0x08 (in sight now):
+      // `USERUNIT_CanBeBuiltAt` takes a unit with it as an obstacle, so the engineer's own order for this
+      // factory could no longer be dragged onto a spot overlapping it.
+      constexpr std::uint32_t kHasUnitDataMask = 0x10u;
       constexpr std::uint32_t kStrategicIconEntitySuppressedMask = 0x20u;
-      unit->mIntelStateFlags |= kStrategicIconEntitySuppressedMask;
+      unit->mIntelStateFlags = kHasUnitDataMask | kStrategicIconEntitySuppressedMask;
 
       if (const auto* const unitBp = dynamic_cast<const RUnitBlueprint*>(proxy.mBlueprint); unitBp != nullptr) {
         if (session.mRules != nullptr) {

@@ -197,6 +197,12 @@ namespace
       if ((unit->mIntelStateFlags & kRolloverHealthValidFlag) != 0u) {
         out.SetNumber("health", unit->mVariableData.mHealth);
         out.SetNumber("maxHealth", unit->mVariableData.mMaxHealth);
+      } else if (PlannedFactoryManager::IsPlannedProxyUnit(unit)) {
+        // Engine addition (`ui_FactoryPreOrders`): a planned factory is not built, so it has no health yet,
+        // but FAF's detailed unit view formats `health` and `maxHealth` for every unit that comes with
+        // `userUnit`. The blueprint's maximum keeps the ratio the view draws a number.
+        out.SetNumber("health", 0.0f);
+        out.SetNumber("maxHealth", bridge->GetBlueprint()->Defense.MaxHealth);
       }
 
       if ((unit->mParams.mEntityId & 0xF0000000u) == 0x30000000u) {
