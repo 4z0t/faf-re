@@ -168,6 +168,7 @@
     { "name": "clang-x86-profile", "configurePreset": "clang-x86-profile" },
     { "name": "clang-x64-debug", "configurePreset": "clang-x64-debug" },
     { "name": "clang-x86-debug", "configurePreset": "clang-x86-debug" },
+    { "name": "clang-x64-release-noserver", "configurePreset": "clang-x64-release-noserver" },
     { "name": "clang-x64-release-server", "configurePreset": "clang-x64-release-server" },
     { "name": "clang-x86-release-server", "configurePreset": "clang-x86-release-server" },
     { "name": "linux-clang-x64-release", "configurePreset": "linux-clang-x64-release" },
