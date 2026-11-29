@@ -491,7 +491,11 @@ function Build(launcher, page)
             end
             item = { path = path }
         end
-        local ok, why = launcher:WatchReplay(item.path)
+        local ok, why = launcher:WatchReplay(item.path, function(text, bad)
+            -- How far the replay's own game files got (Launcher:WatchOnOwnFiles).
+            self.status, self.statusColor = text, bad and C.bad or C.subtle
+            self:Refresh()
+        end)
         if not ok then
             self.status, self.statusColor = 'Can\'t watch it: ' .. tostring(why), C.bad
             self:Refresh()

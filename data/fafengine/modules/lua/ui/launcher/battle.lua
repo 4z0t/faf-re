@@ -49,6 +49,10 @@ function Wanted()
     if HasCommandLineArg('/nomenubattle') then
         return false
     end
+    -- On a replay's own game files (FafOnline_PlayReplayOn) the game plays that replay and goes back: no battle.
+    if rawget(_G, 'FafOnline_ReturnInit') and FafOnline_ReturnInit() then
+        return false
+    end
     if HasCommandLineArg('/menubattle') then
         return true
     end

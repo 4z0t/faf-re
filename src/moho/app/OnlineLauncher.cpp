@@ -1964,6 +1964,9 @@ namespace
     return 2;
   }
 
+  std::expected<void, std::string>
+  RestartOnInit(const std::string& init, const std::string& tag, const std::vector<std::string>& extra);
+
   /**
    * ok, why = FafOnline_RestartOn(mod, action): starts the game again on `mod`'s files, with what the launcher does
    * next (`action`: its string, number and boolean fields, such as a host request) kept for the new start; the
@@ -2023,36 +2026,9 @@ namespace
         return 2;
       }
     }
-    const auto program = platform::process::CurrentProgram();
-    if (!program) {
-      std::error_code ignored;
-      std::filesystem::remove(ResumeFile(), ignored);
-      PushResult(L, std::unexpected(program.error()));
-      return 2;
-    }
-    // The same switches, with the other init file, and the resume switch once.
-    std::vector<std::string> args;
-    const std::vector<std::string> current = platform::process::CurrentArgs();
-    for (std::size_t i = 0; i < current.size(); ++i) {
-      const std::string name = Lower(current[i]);
-      if (name == "/init") {
-        ++i; // and its file
-      } else if (name == "/log" && i + 1 < current.size()) {
-        // Its own log beside this one's (game.log -> game.fafdevelop.log): the same file would be emptied.
-        std::filesystem::path log = current[++i];
-        log.replace_extension("." + mod + log.extension().string());
-        args.push_back(current[i - 1]);
-        args.push_back(log.string());
-      } else if (name != kResumeArg) {
-        args.push_back(current[i]);
-      }
-    }
     const std::string init = FeaturedModInit(s, mod).string();
-    args.push_back("/init");
-    args.push_back(init);
-    args.push_back(kResumeArg);
     LogLine(("starting the game again on " + mod + "'s files (" + init + ")").c_str());
-    if (const auto started = platform::process::Start(*program, args); !started) {
+    if (const auto started = RestartOnInit(init, mod, {kResumeArg}); !started) {
       std::error_code ignored;
       std::filesystem::remove(ResumeFile(), ignored);
       PushResult(L, started);
@@ -2060,6 +2036,184 @@ namespace
     }
     PushResult(L, {});
     return 2;
+  }
+
+  /**
+   * The switch a game started on a replay's own game files carries (FafOnline_PlayReplayOn): the init file it was
+   * started from, which it goes back to once the replay is over.
+   */
+  constexpr const char* kReturnInitArg = "/fafre_return_init";
+
+  /**
+   * Starts this program again with the same switches on another init file (`init`), with `extra` after them. Dropped
+   * from the current ones: /init, /replay, /replayid and the switches a restart adds (/fafre_resume,
+   * /fafre_return_init), each with its value. /log gets its own file beside this one's (game.log ->
+   * game.<tag>.log), as the same file would be emptied while this process still writes it.
+   */
+  std::expected<void, std::string> RestartOnInit(
+    const std::string& init,
+    const std::string& tag,
+    const std::vector<std::string>& extra
+  )
+  {
+    const auto program = platform::process::CurrentProgram();
+    if (!program) {
+      return std::unexpected(program.error());
+    }
+    std::vector<std::string> args;
+    const std::vector<std::string> current = platform::process::CurrentArgs();
+    for (std::size_t i = 0; i < current.size(); ++i) {
+      const std::string name = Lower(current[i]);
+      // /fafre_watch_test: the launcher's test of a replay on its own files, once (launcher.lua).
+      if (
+        name == "/init" || name == "/replay" || name == "/replayid" || name == kReturnInitArg ||
+        name == "/fafre_watch_test"
+      ) {
+        ++i; // and its value
+      } else if (name == "/log" && i + 1 < current.size()) {
+        // game.log -> game.<tag>.log; a log an earlier restart named (game.faf-3835.log) goes back to its first part.
+        std::filesystem::path log = current[++i];
+        std::string stem = log.stem().string();
+        stem = stem.substr(0, stem.find('.'));
+        log.replace_filename(stem + "." + tag + log.extension().string());
+        args.push_back(current[i - 1]);
+        args.push_back(log.string());
+      } else if (name != kResumeArg) {
+        args.push_back(current[i]);
+      }
+    }
+    args.push_back("/init");
+    args.push_back(init);
+    args.insert(args.end(), extra.begin(), extra.end());
+    return platform::process::Start(*program, args);
+  }
+
+  /** The init file this game goes back to after a replay on its own game files, or empty (kReturnInitArg). */
+  std::string ReturnInit()
+  {
+    fa::vector<fa::string> value;
+    if (!moho::CFG_GetArgOption(kReturnInitArg, 1, &value) || value.empty()) {
+      return {};
+    }
+    return value[0].c_str();
+  }
+
+  /**
+   * ok, why = FafOnline_PlayReplayOn(init, replay): starts the game again on the game files of `init` (a replay's own
+   * FAF game version, readied by FafGameFiles_Prepare) playing `replay` at once, as FAF's client does with /replay;
+   * the launcher then quits this one. Once that replay is over, the launcher goes back to the files this game runs
+   * on now (FafOnline_ReturnFromReplayFiles). Only an init file under the game files folder.
+   */
+  int PlayReplayOnBody(
+    lua_State* const L
+  )
+  {
+    Service& s = TheService();
+    const std::string init = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
+    const std::string replay = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+    std::error_code error;
+    const std::filesystem::path folder = std::filesystem::weakly_canonical(DataFolder() / "gamefiles", error);
+    const std::filesystem::path wanted = std::filesystem::weakly_canonical(init, error);
+    const auto [end, at] = std::mismatch(folder.begin(), folder.end(), wanted.begin(), wanted.end());
+    if (init.empty() || end != folder.end() || !std::filesystem::is_regular_file(wanted, error)) {
+      PushResult(L, std::unexpected("not a game files folder's init file: " + init));
+      return 2;
+    }
+    if (replay.empty() || !std::filesystem::is_regular_file(replay, error)) {
+      PushResult(L, std::unexpected("no replay at " + replay));
+      return 2;
+    }
+    if (s.match != MatchState::Idle && s.match != MatchState::Failed) {
+      PushResult(L, std::unexpected(std::string("a match is starting or running")));
+      return 2;
+    }
+    // Back to the files the game was first started on, also after a second replay on other files.
+    const std::string back = ReturnInit().empty() ? s.realInit : ReturnInit();
+    const std::string tag = wanted.parent_path().parent_path().filename().string(); // gamefiles/<faf-3835>/bin/init
+    // The new start's launcher watches the replay (a resume of kind "watch", as RestartOn's), so it is the launcher
+    // that knows the replay was played and takes the game back to `back` afterwards.
+    std::string mod = Lower(wanted.filename().string()); // init_faf.lua -> faf
+    mod = mod.size() > 9 ? mod.substr(5, mod.size() - 9) : mod;
+    const double written = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+    {
+      std::ofstream out(ResumeFile(), std::ios::binary | std::ios::trunc);
+      out << ToJson(JsonObject({
+        {"mod", JsonString(mod)},
+        {"written", JsonNumber(written)},
+        {"action", JsonObject({{"kind", JsonString("watch")}, {"path", JsonString(replay)}})},
+      }));
+      if (!out) {
+        PushResult(L, std::unexpected("can't write " + ResumeFile().string()));
+        return 2;
+      }
+    }
+    LogLine(("starting the game again on " + tag + "'s files to play " + replay).c_str());
+    std::vector<std::string> extra{kResumeArg};
+    if (!back.empty()) {
+      extra.push_back(kReturnInitArg);
+      extra.push_back(back);
+    }
+    const auto started = RestartOnInit(wanted.string(), tag, extra);
+    if (!started) {
+      std::error_code ignored;
+      std::filesystem::remove(ResumeFile(), ignored);
+    }
+    PushResult(L, started);
+    return 2;
+  }
+
+  /**
+   * ok, why = FafOnline_ReturnFromReplayFiles(): in a game started on a replay's own game files, starts the game
+   * again on the files it was first started on (the launcher calls it once that replay is over); false and why
+   * elsewhere.
+   */
+  int ReturnFromReplayFilesBody(
+    lua_State* const L
+  )
+  {
+    const std::string back = ReturnInit();
+    if (back.empty()) {
+      PushResult(L, std::unexpected(std::string("this game runs on its own files, not a replay's")));
+      return 2;
+    }
+    LogLine(("starting the game again on " + back + " after the replay").c_str());
+    const std::string name = Lower(std::filesystem::path(back).filename().string());
+    PushResult(L, RestartOnInit(back, name.starts_with("init_") ? name.substr(5, name.size() - 9) : "back", {}));
+    return 2;
+  }
+
+  /// This start took a resume of kind "watch" (a replay on its own game files, FafOnline_PlayReplayOn).
+  bool gWatchTaken = false;
+  /// A game session has run in this process (ONLINE_Frame): the replay of a "watch" start has begun.
+  bool gSessionSeen = false;
+
+  /**
+   * bool FafOnline_ReplayFilesDone(): on a replay's own game files, whether the game should go back to the files it
+   * was first started on: the replay has been played (a session ran, none runs or loads now), or this start has no
+   * replay to play. False while the replay loads or runs: the front end is built again then too, and must not leave.
+   */
+  int ReplayFilesDoneBody(
+    lua_State* const L
+  )
+  {
+    const bool idle =
+      moho::WLD_GetActiveSession() == nullptr && moho::WLD_GetFrameAction() == moho::EWldFrameAction::Inactive;
+    lua_pushboolean(L, !ReturnInit().empty() && (!gWatchTaken || (gSessionSeen && idle)) ? 1 : 0);
+    return 1;
+  }
+
+  /** string|nil FafOnline_ReturnInit(): the init file a game on a replay's own files goes back to, or nil. */
+  int ReturnInitBody(
+    lua_State* const L
+  )
+  {
+    const std::string back = ReturnInit();
+    if (back.empty()) {
+      lua_pushnil(L);
+    } else {
+      lua_pushstring(L, back.c_str());
+    }
+    return 1;
   }
 
   /**
@@ -2116,6 +2270,7 @@ namespace
       }
     }
     LogLine(("resuming on " + resume->String("mod") + ": " + action->String("kind")).c_str());
+    gWatchTaken = gWatchTaken || action->String("kind") == "watch";
     return 1;
   }
 
@@ -2844,6 +2999,41 @@ namespace
       "bool, string FafOnline_RestartOn(mod, action) - starts the game again on that featured mod's files, with "
       "the action for the new start; quit this one after."
     );
+    static CScrLuaBinder playReplayOn(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_PlayReplayOn",
+      &Binding<&PlayReplayOnBody>,
+      nullptr,
+      "<global>",
+      "bool, string FafOnline_PlayReplayOn(init, replay) - starts the game again on a replay's own game files "
+      "(FafGameFiles_Prepare's init file), playing the replay; quit this one after."
+    );
+    static CScrLuaBinder returnFromReplayFiles(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_ReturnFromReplayFiles",
+      &Binding<&ReturnFromReplayFilesBody>,
+      nullptr,
+      "<global>",
+      "bool, string FafOnline_ReturnFromReplayFiles() - on a replay's own game files: starts the game again on "
+      "the files it was first started on; quit this one after."
+    );
+    static CScrLuaBinder replayFilesDone(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_ReplayFilesDone",
+      &Binding<&ReplayFilesDoneBody>,
+      nullptr,
+      "<global>",
+      "bool FafOnline_ReplayFilesDone() - on a replay's own game files: the replay is over (or there is none), so "
+      "the game goes back."
+    );
+    static CScrLuaBinder returnInit(
+      moho::SCR_UserLuaInitSet(),
+      "FafOnline_ReturnInit",
+      &Binding<&ReturnInitBody>,
+      nullptr,
+      "<global>",
+      "string FafOnline_ReturnInit() - on a replay's own game files, the init file the game goes back to; else nil."
+    );
     static CScrLuaBinder takeResume(
       moho::SCR_UserLuaInitSet(),
       "FafOnline_TakeResume",
@@ -3151,6 +3341,9 @@ void moho::ONLINE_Frame()
   // FAF_ONLINE_AUTOTEST=screens (a test hook): the launcher walks through every screen it opens and back, then quits
   // (launcher.lua TestWalk, which runs once per Lua state).
   static const bool screensTest = TestSetting("FAF_ONLINE_AUTOTEST") == "screens";
+  if (moho::WLD_GetActiveSession() != nullptr) {
+    gSessionSeen = true; // FafOnline_ReplayFilesDone
+  }
   if (screensTest && moho::WLD_GetActiveSession() == nullptr) {
     static auto nextTry = std::chrono::steady_clock::now();
     if (const auto now = std::chrono::steady_clock::now(); now >= nextTry) {
@@ -3611,6 +3804,7 @@ std::filesystem::path moho::ONLINE_InitFile()
 void moho::ONLINE_Shutdown()
 {
   moho::LIBRARY_Shutdown();
+  moho::UPDATES_Shutdown();
   if (gService && gService->match != MatchState::Idle && gService->match != MatchState::Failed) {
     gService->lobby.SetGameHandler({});
     moho::CFG_ClearLaunchArgs();

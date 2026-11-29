@@ -167,6 +167,11 @@ namespace platform::process
     return {};
   }
 
+  unsigned long CurrentProcessId()
+  {
+    return ::GetCurrentProcessId();
+  }
+
   std::expected<std::string, std::string> CurrentProgram()
   {
     std::wstring path(MAX_PATH, L'\0');

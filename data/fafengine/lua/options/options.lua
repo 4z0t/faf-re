@@ -1181,3 +1181,34 @@ do
         end
     end
 end
+
+-- Updates of this engine (/fafengine/modules/lua/ui/launcher/updates.lua): on, a new release downloads by itself
+-- and installs when the game closes; off, the launcher only says one is out. After the battle behind the launcher.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'fafre_auto_update') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'fafre_menu_battle' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Update automatically",
+                    key = 'fafre_auto_update',
+                    type = 'toggle',
+                    default = true,
+                    custom = {
+                        states = {
+                            { text = "<LOC _On>", key = true },
+                            { text = "<LOC _Off>", key = false },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end

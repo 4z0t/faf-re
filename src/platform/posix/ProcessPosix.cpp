@@ -54,6 +54,11 @@ namespace platform::process
     return {};
   }
 
+  unsigned long CurrentProcessId()
+  {
+    return static_cast<unsigned long>(::getpid());
+  }
+
   std::expected<std::string, std::string> CurrentProgram()
   {
 #if FAFRE_PLATFORM_MACOS

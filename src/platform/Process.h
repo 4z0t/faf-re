@@ -40,6 +40,9 @@ namespace platform::process
    */
   [[nodiscard]] std::expected<void, std::string> OpenInBrowser(const std::string& url);
 
+  /** The running program's process id: the updater's setup waits for it to end before it swaps the files. */
+  [[nodiscard]] unsigned long CurrentProcessId();
+
   /** The running program's own file, as a full path. */
   [[nodiscard]] std::expected<std::string, std::string> CurrentProgram();
 

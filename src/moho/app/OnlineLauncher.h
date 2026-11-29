@@ -44,4 +44,7 @@ namespace moho
 
   /** Stops the library's downloads and searches (LauncherLibrary.cpp), before the service they sign in with goes. */
   void LIBRARY_Shutdown();
+
+  /** Ends the update and game files downloads (moho/app/LauncherUpdates.cpp). */
+  void UPDATES_Shutdown();
 } // namespace moho

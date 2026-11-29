@@ -2329,6 +2329,18 @@ function Launcher:Resume(status)
             'create the game.')
         return
     end
+    -- A replay on its own game files (FafOnline_PlayReplayOn) needs no FAF lobby either.
+    if resume.kind == 'watch' then
+        self.resume = false
+        self.resumed = 'watch'
+        resumedThisStart = self.resumed
+        local ok, why = self:WatchReplay(resume.path)
+        if not ok then
+            self.lastError = 'Could not play the replay on its own game files: ' .. tostring(why)
+            self:ReturnFromReplayFiles()
+        end
+        return
+    end
     -- A tutorial needs no FAF lobby: it starts as soon as the launcher is up on the tutorial's files.
     if resume.kind == 'tutorial' then
         self.resume = false
@@ -2360,6 +2372,29 @@ function Launcher:Resume(status)
         LOG('LAUNCHER: joining game ' .. tostring(resume.uid) .. ' after the restart')
         self:Join({ source = 'faf', uid = resume.uid, featuredMod = resume.mod }, resume.password)
     end
+end
+
+--- On a replay's own game files: starts the game again on the files it was first started on, and quits this one.
+function Launcher:ReturnFromReplayFiles()
+    ForkThread(function()
+        WaitSeconds(1)
+        if current ~= self then
+            return -- the front end was built again meanwhile; that launcher decides
+        end
+        local ok, why = FafOnline_ReturnFromReplayFiles()
+        if not ok then
+            WARN("LAUNCHER: can't go back to FAF's current game files: " .. tostring(why))
+            self.lastError = "Could not go back to FAF's current game files: " .. tostring(why)
+            return
+        end
+        LOG("LAUNCHER: back to FAF's current game files after the replay")
+        if rawget(_G, 'SavePreferences') then
+            SavePreferences()
+        end
+        self:StopSounds()
+        self.root:Destroy()
+        ExitApplication()
+    end)
 end
 
 function Launcher:Join(game, password)
@@ -2698,12 +2733,28 @@ end
 
 --- Watches a replay file (a FAF replay is decoded first), as FAF's replay screen launches one. False and why when the
 --- game can't start it.
-function Launcher:WatchReplay(path)
+function Launcher:WatchReplay(path, onStatus)
     if Battle.Leave('WatchReplay', { path }) then
         return true
     end
-    -- Replays of any FAF game version play, with the engine patches of the nearest version this engine models
-    -- (rep_PlayAnyVersion, as /noversioncheck); their own game files at runtime come later.
+    -- A replay of another FAF game version or featured mod plays on that version's own game files, as FAF's client
+    -- plays it: they download (FafGameFiles_Prepare) and the game starts again on them (WatchOnOwnFiles).
+    local wanted = rawget(_G, 'FafGameFiles_ReplayVersion') and FafGameFiles_ReplayVersion(path)
+    local loaded = import('/fafengine/modules/lua/ui/launcher/updates.lua').FafGameVersion()
+    self.ownFilesTried = self.ownFilesTried or {}
+    -- The replay's map first, from FAF's map vault when it isn't on this computer (as FAF's client does).
+    self.mapTried = self.mapTried or {}
+    if wanted and (wanted.map or '') ~= '' and (wanted.mapPath or '') ~= '' and not DiskGetFileInfo(wanted.mapPath) and
+        not self.mapTried[path] and rawget(_G, 'FafLibrary_Api') and rawget(_G, 'FafLibrary_InstallMap') then
+        self.mapTried[path] = true
+        return self:FetchReplayMap(path, wanted.map, onStatus)
+    end
+    if wanted and (wanted.version or 0) > 0 and loaded and rawget(_G, 'FafOnline_PlayReplayOn') and
+        (wanted.version ~= loaded or wanted.mod ~= wanted.loadedMod) and not self.ownFilesTried[path] then
+        return self:WatchOnOwnFiles(path, wanted, onStatus)
+    end
+    -- Else, or when its files couldn't be had: on the files loaded now, with the engine patches of the replay's
+    -- version (rep_PlayAnyVersion, as /noversioncheck).
     ConExecute('rep_PlayAnyVersion true')
     local ok, playable = FafLibrary_PrepareReplay(path)
     if not ok then
@@ -2718,6 +2769,130 @@ function Launcher:WatchReplay(path)
     import('/fafengine/modules/lua/ui/uiscale.lua').SetMainMenuVisible(false)
     Cleanup()
     import('/lua/ui/menus/menucommon.lua').MenuCleanup()
+    return true
+end
+
+--- A replay's map from FAF's map vault (its version by folder name), installed where the game sees it at once; then
+--- Watch goes on. A map the vault doesn't have: it says so, and Watch again tries the replay without it.
+function Launcher:FetchReplayMap(path, folder, onStatus)
+    local function Say(text, bad)
+        if onStatus then
+            pcall(onStatus, text, bad)
+        end
+    end
+    local function Wait(id)
+        local state = FafLibrary_Job(id)
+        while state and state.state == 'working' do
+            if state.total and state.total > 0 then
+                Say(string.format('Downloading the map %s... %d %%', folder, math.floor(state.received * 100 / state.total)))
+            end
+            WaitSeconds(0.25)
+            state = FafLibrary_Job(id)
+        end
+        return state
+    end
+    local id, why = FafLibrary_Api('/data/mapVersion', { filter = 'folderName=="' .. folder .. '"', ['page[size]'] = '1' })
+    if not id then
+        return false, 'the map ' .. folder .. ' isn\'t here, and FAF\'s map vault can\'t be asked: ' .. tostring(why)
+    end
+    LOG('LAUNCHER: the replay ' .. tostring(path) .. ' needs the map ' .. folder .. '; asking FAF\'s map vault')
+    Say('Looking for the map ' .. folder .. ' in FAF\'s map vault...')
+    ForkThread(function()
+        local state = Wait(id)
+        local version = state and state.state == 'done' and state.data and state.data.data and state.data.data[1]
+        local url = version and version.attributes and version.attributes.downloadUrl
+        local failure = not url and ('FAF\'s map vault has no map ' .. folder) or nil
+        if url then
+            local install, err = FafLibrary_InstallMap({ url = url })
+            state = install and Wait(install)
+            if not install or not state or state.state ~= 'done' then
+                failure = 'the map ' .. folder .. ' didn\'t download: ' .. tostring(err or (state and state.message))
+            end
+        end
+        if failure then
+            WARN('LAUNCHER: ' .. failure)
+            Say('Can\'t watch it yet: ' .. failure .. '. Watch again tries it without the map.', true)
+            return
+        end
+        LOG('LAUNCHER: installed the map ' .. folder .. ' for the replay')
+        Widgets.ForgetScenario(folder)
+        local ok, err = self:WatchReplay(path, onStatus)
+        if not ok then
+            Say('Can\'t watch it: ' .. tostring(err), true)
+        end
+    end)
+    return true
+end
+
+--- A replay on its own game files: FAF's files of its version download (or come from FAF's folders), then the game
+--- starts again on them and plays it. `onStatus(text, bad)` hears how far it got. When the files can't be had, it
+--- says why, and Watch again plays the replay on the files loaded now.
+function Launcher:WatchOnOwnFiles(path, wanted, onStatus)
+    local key = tostring(wanted.mod) .. ' ' .. tostring(wanted.version)
+    local ok, playable = FafLibrary_PrepareReplay(path)
+    if not ok then
+        return false, playable
+    end
+    local modVersion = (wanted.modVersion or 0) > 0 and wanted.modVersion or nil
+    LOG('LAUNCHER: the replay ' .. tostring(path) .. ' plays on ' .. key .. '\'s own game files (this game runs ' ..
+        tostring(wanted.loadedMod) .. ' ' .. tostring(import('/fafengine/modules/lua/ui/launcher/updates.lua')
+        .FafGameVersion()) .. ')')
+    local function Say(text, bad)
+        if onStatus then
+            pcall(onStatus, text, bad)
+        end
+    end
+    local function SignIn()
+        local ok, status = pcall(FafOnline_Status)
+        return ok and status and status.signIn or 'signedout'
+    end
+    ForkThread(function()
+        -- FAF lists its game files only to a signed-in player: a sign-in under way (the saved one, resumed at the
+        -- start) is waited for, half a minute at most.
+        local since = GetSystemTimeSeconds()
+        while SignIn() == 'working' and GetSystemTimeSeconds() - since < 30 do
+            Say('Signing in to FAF to get the game files of ' .. key .. '...')
+            WaitSeconds(0.25)
+        end
+        if SignIn() ~= 'signedin' then
+            self.ownFilesTried[path] = true
+            WARN('LAUNCHER: no game files of ' .. key .. ' for the replay: not signed in to FAF')
+            Say('The replay was recorded on game version ' .. key .. '. Sign in to FAF on the Play page to get its ' ..
+                'game files; Watch again plays it on the files loaded now, where it may not play as recorded.', true)
+            return
+        end
+        if not FafGameFiles_Prepare(wanted.mod, wanted.version, modVersion) then
+            Say('Game files are downloading already; try again once they are done.', true)
+            return
+        end
+        local state = FafGameFiles_State()
+        while state.state == 'working' do
+            local total = state.total or 0
+            Say('Game version ' .. key .. ': ' .. tostring(state.step) .. (total > 0 and
+                string.format(' (%d %%)', math.floor(100 * (state.received or 0) / total)) or ''))
+            WaitSeconds(0.25)
+            state = FafGameFiles_State()
+        end
+        local why = state.message
+        if state.state == 'ready' then
+            Say('Starting the game again on game version ' .. key .. '...')
+            local started, failure = FafOnline_PlayReplayOn(state.result, playable)
+            if started then
+                if rawget(_G, 'SavePreferences') then
+                    SavePreferences()
+                end
+                self:StopSounds()
+                self.root:Destroy()
+                ExitApplication()
+                return
+            end
+            why = failure
+        end
+        WARN('LAUNCHER: no game files of ' .. key .. ' for the replay: ' .. tostring(why))
+        self.ownFilesTried[path] = true
+        Say('Couldn\'t get the game files of ' .. key .. ': ' .. tostring(why) .. '. Watch again plays it on the ' ..
+            'files loaded now, where it may not play as recorded.', true)
+    end)
     return true
 end
 
@@ -3969,6 +4144,32 @@ function CreateUI(buildFafMenu)
         openOn = (kept and launcher.pages[kept]) and kept or nil
     end
     launcher:ShowPage(openOn or 'online')
+    -- On a replay's own game files (FafOnline_PlayReplayOn): the replay plays at once (a resume of kind 'watch',
+    -- no FAF lobby needed); shown again once it is over, the launcher takes the game back to FAF's current files.
+    -- The front end is also built again while the replay loads; the engine says when it is really over
+    -- (FafOnline_ReplayFilesDone).
+    if rawget(_G, 'FafOnline_ReturnInit') and FafOnline_ReturnInit() then
+        if launcher.resume and launcher.resume.kind == 'watch' then
+            ForkThread(function()
+                WaitSeconds(0.5)
+                if current == launcher then
+                    launcher:Resume({})
+                end
+            end)
+        elseif rawget(_G, 'FafOnline_ReplayFilesDone') and FafOnline_ReplayFilesDone() then
+            launcher:ReturnFromReplayFiles()
+        end
+    elseif GetCommandLineArg('/fafre_watch_test', 1) then
+        -- /fafre_watch_test <replay>: the Replays page's Watch on that file, its status lines in the log.
+        local file = GetCommandLineArg('/fafre_watch_test', 1)[1]
+        ForkThread(function()
+            WaitSeconds(2)
+            local ok, why = launcher:WatchReplay(file, function(text, bad)
+                LOG('LAUNCHER TEST: watch: ' .. tostring(text) .. (bad and ' (bad)' or ''))
+            end)
+            LOG('LAUNCHER TEST: watch ' .. tostring(file) .. ': ' .. tostring(ok) .. ' ' .. tostring(why))
+        end)
+    end
     -- The preview walk's way back: the launcher is here again; which page it opened on, then the walk ends.
     if Prefs.GetFromCurrentProfile('fafre_preview_test') then
         Prefs.SetToCurrentProfile('fafre_preview_test', nil)
