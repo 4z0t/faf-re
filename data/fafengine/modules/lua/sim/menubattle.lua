@@ -7,7 +7,8 @@
 --
 -- The launcher's Units page can ask to see a unit (the sim callback FafreBattleShowcase {bp=}): the answer
 -- (Sync.FafreBattleShowcase) is a live one of that kind, the one in a fight first; with none on the map, one is brought
--- in for an army of its faction, a little out from that army's start (a ship on the nearest water), and fights on.
+-- in for an army of its faction, a little out from that army's start (a ship or a naval structure on the nearest
+-- water), and fights on until the 3D view closes or shows another kind ({release=true}), when it goes.
 
 local ScenarioUtils = import('/lua/sim/scenarioutilities.lua')
 
@@ -114,15 +115,35 @@ local function PlaceFor(bp, start)
         dx, dz, length = 1, 0, 1
     end
     dx, dz = dx / length, dz / length
-    local naval = bp.Physics and (bp.Physics.MotionType == 'RULEUMT_Water' or bp.Physics.MotionType == 'RULEUMT_SurfacingSub')
+    -- Ships, submarines, and structures that are built on water only (a naval factory, sonar, torpedo towers).
+    local physics = bp.Physics or {}
+    local naval = physics.MotionType == 'RULEUMT_Water' or physics.MotionType == 'RULEUMT_SurfacingSub'
+    -- Where a structure may stand: once loaded, a table of layers, one layer's name, or the layers' bits (land 1,
+    -- seabed 2, sub 4, water 8); on water and not on land is a naval one.
+    local caps = physics.MotionType == 'RULEUMT_None' and physics.BuildOnLayerCaps
+    if type(caps) == 'table' then
+        naval = naval or (caps.LAYER_Water and not caps.LAYER_Land) and true or false
+    elseif caps == 'Water' or caps == 'Sub' or caps == 'Seabed' or caps == 'LAYER_Water' then
+        naval = true
+    elseif tonumber(caps) then
+        local bits = math.mod(tonumber(caps), 16)
+        naval = naval or (math.mod(bits, 2) == 0 and bits >= 2)
+    end
     if naval then
-        for radius = 16, 320, 12 do
+        -- Water under the whole of it: its middle and the corners of its footprint.
+        local half = math.max(bp.Footprint and bp.Footprint.SizeX or 1, bp.Footprint and bp.Footprint.SizeZ or 1,
+            bp.SizeX or 1, bp.SizeZ or 1) / 2 + 1
+        local function Wet(x, z)
+            return x > half + 4 and z > half + 4 and x < mapSize[1] - half - 4 and z < mapSize[2] - half - 4 and
+                GetSurfaceHeight(x, z) > GetTerrainHeight(x, z) + 3
+        end
+        for radius = 16, 400, 12 do
             local points = math.max(12, math.floor(radius / 4))
             for i = 0, points - 1 do
                 local angle = i / points * 6.2832
                 local x, z = start[1] + math.cos(angle) * radius, start[3] + math.sin(angle) * radius
-                if x > 8 and z > 8 and x < mapSize[1] - 8 and z < mapSize[2] - 8 and
-                    GetSurfaceHeight(x, z) > GetTerrainHeight(x, z) + 3 then
+                if Wet(x, z) and Wet(x - half, z - half) and Wet(x + half, z - half) and Wet(x - half, z + half) and
+                    Wet(x + half, z + half) then
                     return x, GetSurfaceHeight(x, z), z
                 end
             end
@@ -171,19 +192,55 @@ local function BringIn(id, bp)
     return unit
 end
 
+-- The unit the showcase brought in last, while it is shown: it goes when the 3D view closes or shows another kind.
+local brought = nil
+
+local function TakeBroughtAway()
+    if brought and not brought.Dead then
+        brought:Destroy()
+        LOG('MENU BATTLE: showcase: the unit brought in is gone')
+    end
+    brought = nil
+end
+
 --- The sim callback FafreBattleShowcase {bp=} (the SimCallbacks.lua hook): answers with a unit of that blueprint.
+--- {release=true}: the 3D view closed; a unit brought in for it goes.
 function Showcase(data)
+    if type(data) == 'table' and data.release then
+        TakeBroughtAway()
+        return
+    end
+    -- {near={x, z, r}}: the units around a place (the 3D view finds the one clicked among them; the UI can't list
+    -- the armies' units itself, as the watcher has no army).
+    if type(data) == 'table' and type(data.near) == 'table' then
+        local x, z, r = tonumber(data.near[1]) or 0, tonumber(data.near[2]) or 0, tonumber(data.near[3]) or 50
+        r = math.max(5, math.min(400, r))
+        local ids = {}
+        for _, unit in (GetUnitsInRect(Rect(x - r, z - r, x + r, z + r)) or {}) do
+            if not unit.Dead and table.getn(ids) < 300 then
+                table.insert(ids, unit:GetEntityId())
+            end
+        end
+        Sync.FafreBattleShowcase = { near = ids }
+        return
+    end
     local id = type(data) == 'table' and type(data.bp) == 'string' and string.lower(data.bp) or ''
     local bp = id ~= '' and __blueprints[id]
     if not bp then
         Sync.FafreBattleShowcase = { bp = id, none = 'not in this game' }
         return
     end
+    if brought and (brought.Dead or UnitIdOf(brought) ~= id) then
+        TakeBroughtAway()
+    end
     local unit = LiveOne(id)
     local how = 'live'
     local why = nil
     if not unit then
         unit, why = BringIn(id, bp)
+        how = 'brought'
+        brought = unit
+    elseif unit == brought then
         how = 'brought'
     end
     if not unit then

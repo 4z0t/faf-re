@@ -2109,7 +2109,13 @@ Launcher.__index = Launcher
 
 function Launcher:SetHomeEscape()
     local launcher = self
-    import('/lua/ui/uimain.lua').SetEscapeHandler(function() launcher:Exit() end)
+    import('/lua/ui/uimain.lua').SetEscapeHandler(function()
+        -- The Esc that just closed Watch the battle (or the 3D view) doesn't also ask to exit.
+        if launcher.unwatchedAt and GetSystemTimeSeconds() - launcher.unwatchedAt < 0.4 then
+            return
+        end
+        launcher:Exit()
+    end)
 end
 
 function Launcher:Refresh()
@@ -3020,6 +3026,51 @@ function Launcher:Busy()
         Widgets.OpenModals() > 0
 end
 
+--- Test (/launchermappreviewtest, also over the battle): game tiles (the games list's own) for maps not on this computer
+--- show FAF's preview: one FAF has, one it hasn't, a generated map (none asked for), and one on this computer. `report`
+--- logs a line. Runs in a thread.
+function MapPreviewTest(current, report)
+    local MapPreviews = import('/fafengine/modules/lua/ui/launcher/mappreviews.lua')
+    local board = Theme.Panel(current.root, C.page, C.line)
+    board.Depth:Set(function() return current.root.Depth() + 500 end)
+    LayoutHelpers.AtLeftTopIn(board, current.root, 40, 120)
+    board.Width:Set(Scale(1000))
+    board.Height:Set(Scale(380))
+    local maps = { 'dualgap_adaptive.v0012', 'astro_crater_battles_4x4.v0004',
+        'neroxis_map_generator_1.12.0_abcd', 'scmp_009' }
+    local tiles = {}
+    for i, map in maps do
+        local tile = MakeTile(board, current)
+        local column, line = math.mod(i - 1, 2), math.floor((i - 1) / 2)
+        LayoutHelpers.AtLeftTopIn(tile, board, 10 + column * 490, 10 + line * 185)
+        tile.Width:Set(Scale(480))
+        tile.Height:Set(Scale(175))
+        tile:Bind({ id = i, title = 'Preview test ' .. i, map = map, players = 1, maxPlayers = 8,
+            source = 'faf', featuredMod = 'faf', host = 'test', teams = {} }, false, false)
+        tiles[i] = tile
+    end
+    local function States()
+        local parts = {}
+        for i, tile in tiles do
+            local frame = tile.frame
+            table.insert(parts, maps[i] .. '=' .. (frame.shown and 'own' or (frame.remoteShown and 'faf') or
+                (frame.remoteWaiting and 'loading' or 'icon')) .. (frame.loading and '+bar' or ''))
+        end
+        return table.concat(parts, ', ')
+    end
+    report('map previews: asked: ' .. States() .. ', pending ' .. MapPreviews.Pending())
+    for i = 1, 20 do
+        if MapPreviews.Pending() == 0 then
+            break
+        end
+        WaitSeconds(1)
+    end
+    WaitSeconds(1)
+    report('map previews: in: ' .. States() .. ', pending ' .. MapPreviews.Pending())
+    WaitSeconds(2)
+    board:Destroy()
+end
+
 --- A unit in 3D (the Units page): the launcher fades away as for Watch the battle and the battle's camera holds on a
 --- unit of blueprint `bp` there (battle.lua Capture), circling it; drag turns it, the wheel zooms, a click or Esc comes
 --- back. False when no battle runs.
@@ -3030,6 +3081,11 @@ function Launcher:WatchUnit(bp, name)
     end
     self:WatchBattle(true, name)
     return true
+end
+
+--- In the 3D view: a click at screen point x, y follows the unit drawn there (battle.lua PickAt).
+function Launcher:PickBattleUnit(x, y)
+    return import('/fafengine/modules/lua/ui/launcher/battle.lua').PickAt(x, y)
 end
 
 --- Over the battle: the launcher fades to almost nothing so the battle shows; a click anywhere or Esc brings it back.
@@ -3073,17 +3129,21 @@ function Launcher:WatchBattle(on, unit)
             elseif unit and event.Type == 'ButtonRelease' and press then
                 local click = press.moved < 6
                 press = false
+                -- A click on a unit follows that one; a click elsewhere does nothing (Back or Esc comes back).
                 if click then
-                    self:WatchBattle(false)
+                    self:PickBattleUnit(event.MouseX, event.MouseY)
                 end
                 return true
-            elseif event.Type == 'ButtonPress' or event.Type == 'KeyDown' then
+            elseif event.Type == 'ButtonPress' or (event.Type == 'KeyDown' and event.KeyCode ~= UIUtil.VK_ESCAPE) then
+                -- Esc is left to the escape handler (set below): the same press reaches it too, and with both the
+                -- launcher came back and asked to exit.
                 self:WatchBattle(false)
                 return true
             end
             return false
         end
-        local hint = Theme.Text(back, unit and 'Drag to turn  -  wheel to zoom  -  click or press Esc to come back' or
+        local hint = Theme.Text(back, unit and
+            'Click a unit to follow it  -  drag to turn  -  wheel to zoom  -  Esc or Back to come back' or
             'Watching the battle  -  click or press Esc to come back', 13, C.muted)
         LayoutHelpers.AtHorizontalCenterIn(hint, back)
         LayoutHelpers.AtBottomIn(hint, back, 28)
@@ -3108,12 +3168,23 @@ function Launcher:WatchBattle(on, unit)
                 local control = text
                 control.Depth:Set(function() return back.Depth() + 2 end)
             end
+            -- Back to the Units page.
+            local backButton = Theme.Button(back, 'Back', function() self:WatchBattle(false) end, 'secondary',
+                { width = 110 })
+            LayoutHelpers.AtRightIn(backButton, back, 28)
+            backButton.Top:Set(function() return title.Top() end)
+            backButton.Depth:Set(function() return back.Depth() + 3 end)
             back.OnFrame = function(control, delta)
                 Battle.FollowFrame(delta)
                 local shown = Battle.Captured()
+                if shown and shown.name and title:GetText() ~= shown.name then
+                    title:SetText(shown.name)
+                end
                 local text = 'Looking for one in the battle...'
                 if shown and shown.id and shown.how == 'brought' then
                     text = 'None was on the map: one was brought in near the base of its faction'
+                elseif shown and shown.id and shown.how == 'picked' then
+                    text = 'Following the unit you clicked'
                 elseif shown and shown.id then
                     text = 'Following one in the battle'
                 elseif shown and shown.none then
@@ -3141,8 +3212,8 @@ function Launcher:WatchBattle(on, unit)
         if self.dim then
             self.dim:SetSolidColor(kBattleDim)
         end
-        local launcher = self
-        import('/lua/ui/uimain.lua').SetEscapeHandler(function() launcher:Exit() end)
+        self.unwatchedAt = GetSystemTimeSeconds()
+        self:SetHomeEscape()
     end
     LOG('LAUNCHER: watching the battle ' .. tostring(on))
 end
@@ -4372,7 +4443,8 @@ function CreateUI(buildFafMenu)
                             local live = shown and shown.id and GetUnitById(shown.id)
                             local view = import('/lua/ui/game/worldview.lua').viewLeft
                             if live and view then
-                                local point = view:Project(live:GetPosition())
+                                -- Where the game draws it (between the sim's last two positions).
+                                local point = view:Project(shown.drawn or live:GetPosition())
                                 table.insert(text, string.format('drawn at %.0f, %.0f of %d x %d', point[1], point[2],
                                     view.Width(), view.Height()))
                             end
@@ -4398,14 +4470,106 @@ function CreateUI(buildFafMenu)
                             (camera and string.format('%.0f', camera:GetZoom()) or '?') .. ', camera on ' ..
                             (focus and string.format('%.0f, %.0f, %.0f', focus[1], focus[2], focus[3]) or '?') ..
                             ', shots meanwhile ' .. Battle.Cuts())
-                        WaitSeconds(1)
-                        launcher:WatchBattle(false)
+                        -- Smoothness: where the unit is drawn, frame by frame for 3 s (a camera that jumps with the
+                        -- sim's ticks moves it far on some frames and not at all on others).
+                        local view = import('/lua/ui/game/worldview.lua').viewLeft
+                        local frames, biggest, total, off = 0, 0, 0, 0
+                        local lastPoint = nil
+                        local anchorUnit = shown and shown.id and GetUnitById(shown.id)
+                        -- A fixed point next to the unit, taken again every half second: how the view itself moves.
+                        local anchor = anchorUnit and anchorUnit:GetPosition()
+                        local anchorAt = GetSystemTimeSeconds()
+                        local started = GetSystemTimeSeconds()
+                        while GetSystemTimeSeconds() - started < 3 do
+                            WaitFrames(1)
+                            local live = shown and shown.id and GetUnitById(shown.id)
+                            if live and view and anchor and GetSystemTimeSeconds() - anchorAt > 0.5 then
+                                anchor = shown.drawn or live:GetPosition()
+                                anchorAt = GetSystemTimeSeconds()
+                                lastPoint = nil
+                            end
+                            if live and view and anchor then
+                                local point = view:Project(anchor)
+                                if lastPoint then
+                                    local sx, sy = point[1] - lastPoint[1], point[2] - lastPoint[2]
+                                    local step = math.sqrt(sx * sx + sy * sy)
+                                    biggest = math.max(biggest, step)
+                                    total = total + step
+                                    frames = frames + 1
+                                end
+                                local drawn = view:Project(shown.drawn or live:GetPosition())
+                                if math.abs(drawn[1] - view.Width() / 2) > view.Width() / 4 or
+                                    math.abs(drawn[2] - view.Height() / 2) > view.Height() / 4 then
+                                    off = off + 1
+                                end
+                                lastPoint = point
+                            end
+                        end
+                        LOG(string.format('BATTLE TEST: 3d %s smoothness: %d frames, the view moved %.1f px a ' ..
+                            'frame on average, %.1f at most; the unit outside the middle half on %d; selected %d',
+                            mark, frames, frames > 0 and total / frames or -1, biggest, off,
+                            table.getn(GetSelectedUnits() or {})))
+                        -- A click on another unit on screen: the camera follows that one. A click far off the
+                        -- screen first, to learn the units around (Battle.LastNear), then one on a unit.
+                        if mark == 'land' and view then
+                            local followed = shown and shown.id
+                            Battle.Zoom(-6) -- out, so other units are on screen
+                            WaitSeconds(2)
+                            launcher:PickBattleUnit(-5000, -5000)
+                            WaitSeconds(1)
+                            local other = nil
+                            for _, id in Battle.LastNear() do
+                                local candidate = GetUnitById(id)
+                                if candidate and id ~= followed and not candidate:IsDead() and not other then
+                                    local point = view:Project(candidate:GetPosition())
+                                    if point[1] > 50 and point[2] > 50 and point[1] < view.Width() - 50 and
+                                        point[2] < view.Height() - 50 then
+                                        other = candidate
+                                    end
+                                end
+                            end
+                            local picked = false
+                            if other then
+                                local point = view:Project(other:GetPosition())
+                                picked = launcher:PickBattleUnit(point[1] + view.Left(), point[2] + view.Top())
+                            end
+                            WaitSeconds(2)
+                            local now = Battle.Captured()
+                            LOG('BATTLE TEST: 3d ' .. mark .. ' clicked another unit ' ..
+                                tostring(other and other:GetEntityId()) .. ' of ' .. table.getn(Battle.LastNear()) ..
+                                ' around: asked ' .. tostring(picked) .. ', following ' .. tostring(now and now.id) ..
+                                ' (' .. tostring(now and now.how) .. '), title "' .. tostring(now and now.name) ..
+                                '", selected ' .. table.getn(GetSelectedUnits() or {}))
+                        end
+                        -- Back with Esc as a key press goes: the layer's key event, then the escape handler.
+                        local broughtId = shown and shown.how == 'brought' and shown.id
+                        if launcher.watchLayer then
+                            launcher.watchLayer:HandleEvent({ Type = 'KeyDown', KeyCode = UIUtil.VK_ESCAPE,
+                                Modifiers = {} })
+                        end
+                        import('/lua/ui/uimain.lua').EscapeHandler()
                         WaitSeconds(1.5)
+                        local left = broughtId and GetUnitById(broughtId)
                         LOG('BATTLE TEST: 3d ' .. mark .. ' back, captured ' .. tostring(Battle.Captured() and true) ..
-                            ', page ' .. tostring(launcher.page))
+                            ', page ' .. tostring(launcher.page) .. ', watching ' .. tostring(launcher.watching) ..
+                            ', exit question ' .. tostring(launcher.exitDialog and true or false) ..
+                            ', brought unit ' .. tostring(broughtId and (left and not left:IsDead() and 'still there'
+                            or 'gone') or 'none') .. ', selected ' .. table.getn(GetSelectedUnits() or {}))
+                        if launcher.exitDialog then
+                            launcher.exitDialog:Destroy()
+                            launcher.exitDialog = false
+                        end
                     end
-                    Show('uel0303', 'land')
-                    Show('ues0302', 'ship')
+                    for _, case in { { 'uel0303', 'land' }, { 'ues0302', 'ship' }, { 'uea0101', 'air' },
+                        { 'ueb0103', 'navalfactory' } } do
+                        Show(case[1], case[2])
+                    end
+                end
+                -- /launchermappreviewtest over the battle: game tiles of maps not on this computer.
+                if GetCommandLineArg('/launchermappreviewtest', 0) then
+                    launcher:ShowPage('online')
+                    WaitSeconds(1)
+                    MapPreviewTest(launcher, function(text) LOG('BATTLE TEST: ' .. text) end)
                 end
                 -- Closing the window over the battle: the launcher's exit question, not FAF's quit with Restart Session.
                 import('/lua/ui/dialogs/eschandler.lua').HandleEsc(true)
@@ -4957,45 +5121,7 @@ function TestWalk()
             -- /launchermappreviewtest: game tiles (the games list's own) for maps not on this computer show FAF's
             -- preview: one FAF has, one it hasn't, a generated map (none asked for), and one on this computer.
             if GetCommandLineArg('/launchermappreviewtest', 0) then
-                local MapPreviews = import('/fafengine/modules/lua/ui/launcher/mappreviews.lua')
-                local board = Theme.Panel(current.root, C.page, C.line)
-                board.Depth:Set(function() return current.root.Depth() + 500 end)
-                LayoutHelpers.AtLeftTopIn(board, current.root, 40, 120)
-                board.Width:Set(Scale(1000))
-                board.Height:Set(Scale(380))
-                local maps = { 'dualgap_adaptive.v0012', 'astro_crater_battles_4x4.v0004',
-                    'neroxis_map_generator_1.12.0_abcd', 'scmp_009' }
-                local tiles = {}
-                for i, map in maps do
-                    local tile = MakeTile(board, current)
-                    local column, line = math.mod(i - 1, 2), math.floor((i - 1) / 2)
-                    LayoutHelpers.AtLeftTopIn(tile, board, 10 + column * 490, 10 + line * 185)
-                    tile.Width:Set(Scale(480))
-                    tile.Height:Set(Scale(175))
-                    tile:Bind({ id = i, title = 'Preview test ' .. i, map = map, players = 1, maxPlayers = 8,
-                        source = 'faf', featuredMod = 'faf', host = 'test', teams = {} }, false, false)
-                    tiles[i] = tile
-                end
-                local function States()
-                    local parts = {}
-                    for i, tile in tiles do
-                        local frame = tile.frame
-                        table.insert(parts, maps[i] .. '=' .. (frame.shown and 'own' or (frame.remoteShown and 'faf') or
-                            (frame.remoteWaiting and 'loading' or 'icon')) .. (frame.loading and '+bar' or ''))
-                    end
-                    return table.concat(parts, ', ')
-                end
-                Step('map previews: asked: ' .. States() .. ', pending ' .. MapPreviews.Pending())
-                for i = 1, 20 do
-                    if MapPreviews.Pending() == 0 then
-                        break
-                    end
-                    Wait(1)
-                end
-                Wait(1)
-                Step('map previews: in: ' .. States() .. ', pending ' .. MapPreviews.Pending())
-                Wait(2)
-                board:Destroy()
+                MapPreviewTest(current, Step)
             end
             -- /launcherlinkstest: the Links page under News: its cards, their hosts, the strip (no link is opened).
             if GetCommandLineArg('/launcherlinkstest', 0) and current.linksView then

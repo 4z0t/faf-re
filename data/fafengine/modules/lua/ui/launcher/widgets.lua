@@ -85,10 +85,10 @@ function MapPicture(frame)
             end
             self.shown = shown and true or false
             -- Not on this computer: FAF's preview of it, by its folder name.
-            local remoteShown, waiting = false, false
+            local remoteShown, waiting, later = false, false, false
             if not self.shown and map and map ~= '' then
                 local path
-                path, waiting = MapPreviews.Get(map)
+                path, waiting, later = MapPreviews.Get(map)
                 if path then
                     if self.remotePath ~= path then
                         self.remotePath = path
@@ -98,11 +98,12 @@ function MapPicture(frame)
                 end
             end
             self.remoteShown = remoteShown
-            self.remoteWaiting = waiting and true or false
+            -- Waiting: while it downloads (with the loading bar), or for a failed download's next try (without).
+            self.remoteWaiting = (waiting or later) and true or false
             remote:SetNeedsFrameUpdate(self.remoteWaiting)
             -- The page's own SetLoading (its own thumbnails) comes after SetMap and wins; a new map starts clean.
-            if changed or not self.remoteWaiting then
-                self:SetLoading(self.remoteWaiting)
+            if changed or not waiting then
+                self:SetLoading(waiting and true or false)
             end
         end
         Theme.SetVisible(picture, self.shown)

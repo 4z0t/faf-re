@@ -1747,8 +1747,9 @@ namespace
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Pictures from FAF's content server (map thumbnails): kept on disk beside the vault and read through the game's
-  // files. The file system indexes a folder when it mounts it, so new pictures are mounted again in one go
+  // Pictures from FAF's content server (map thumbnails): kept on disk in the launcher's own data folder (where the
+  // sign-in is kept, so always writable; the vault folder is found through FAF's files and may not be) and read through
+  // the game's files. The file system indexes a folder when it mounts it, so new pictures are mounted again in one go
   // (FafLibrary_MountThumbnails) once a page's downloads are in.
 
   constexpr const char* kThumbnailMount = "/fafre_thumbnails";
@@ -1758,7 +1759,7 @@ namespace
 
   std::filesystem::path ThumbnailFolder()
   {
-    return VaultFolder() / "cache" / "thumbnails";
+    return moho::ONLINE_DataFolder() / "thumbnails";
   }
 
   /** A picture's file name: a hash of its address, with the address's own extension (.png when it has none). */
@@ -1793,9 +1794,16 @@ namespace
     if (gThumbnailsMounted) {
       (void)moho::DISK_UnmountNow(kThumbnailMount);
     }
+    const bool first = !gThumbnailsMounted;
     gThumbnailsMounted = moho::DISK_MountDirectoryNow(ThumbnailFolder(), kThumbnailMount);
     if (gThumbnailsMounted) {
       gThumbnailsNew.clear();
+    }
+    if (first || !gThumbnailsMounted) {
+      LogLine(
+        (gThumbnailsMounted ? "pictures are kept in " : "the pictures' folder could not be mounted: ") +
+        ThumbnailFolder().string()
+      );
     }
     return gThumbnailsMounted;
   }

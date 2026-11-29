@@ -412,7 +412,7 @@ end
 
 local kTurnPerSecond = 0.18
 local kAskAgainSeconds = 1.5
-local kFollowSeconds = 0.15 -- each frame's move towards the unit: the camera trails it by about this
+local kFollowSeconds = 0.1 -- each frame's move towards the unit: the camera trails it by about this
 
 local function Ask()
     captured.asked = GetSystemTimeSeconds()
@@ -429,10 +429,12 @@ function Capture(bp, name)
     end
     local blueprint = __blueprints[string.lower(bp)] or {}
     local size = math.max(blueprint.SizeX or 1, blueprint.SizeY or 1, blueprint.SizeZ or 1)
-    -- Close enough for the unit to fill a good part of the screen.
-    local zoom = math.max(7, math.min(200, size * 4 + 4))
-    captured = { bp = string.lower(bp), name = name or bp, heading = heading, pitch = 0.42, zoom = zoom,
-        wanted = zoom, found = 0 }
+    -- Close enough for the unit to fill a good part of the screen (from the unit: FollowFrame adds an aircraft's
+    -- height), an aircraft a little further, as it moves fast and turns hard.
+    local air = blueprint.Physics and blueprint.Physics.MotionType == 'RULEUMT_Air'
+    local zoom = math.max(air and 22 or 10, math.min(200, size * 4 + 6))
+    captured = { bp = string.lower(bp), name = name or bp, heading = heading, pitch = air and 0.6 or 0.42,
+        zoom = zoom, wanted = zoom, found = 0 }
     local camera = Camera()
     if camera then
         camera:DisableEaseInOut()
@@ -442,8 +444,93 @@ function Capture(bp, name)
     return true
 end
 
---- The sim's answer (UserSync): the unit to hold on, or why there is none.
+local lastNear = {} -- the units the sim last listed around the camera (PickAt)
+
+--- A unit's name as the Units page shows it.
+local function UnitName(unit)
+    local bp = unit:GetBlueprint() or {}
+    local general = bp.General or {}
+    local name = general.UnitName and LOC(general.UnitName) or ''
+    if name == '' then
+        name = bp.Description and LOC(bp.Description) or (bp.BlueprintId or '')
+    end
+    return name
+end
+
+--- The units around the camera came (PickAt asked); the click is matched in the next frame (FollowFrame), where the
+--- world view projects as it draws, not here in the sync.
+local function OnNear(ids)
+    lastNear = ids or {}
+    if captured and captured.pick and not captured.pick.ids then
+        captured.pick.ids = lastNear
+    end
+end
+
+--- In a frame: the unit drawn nearest the click, within 60 px, is followed.
+local function MatchPick()
+    local pick = captured.pick
+    captured.pick = nil
+    local view = import('/lua/ui/game/worldview.lua').viewLeft
+    if not view then
+        return
+    end
+    local best, bestDistance, nearest = nil, 60 * 60, nil
+    for _, id in pick.ids do
+        local unit = GetUnitById(id)
+        if unit and not unit:IsDead() and id ~= captured.id then
+            local point = view:Project(unit:GetPosition())
+            local dx, dy = point[1] + view.Left() - pick.x, point[2] + view.Top() - pick.y
+            local distance = dx * dx + dy * dy
+            nearest = math.min(nearest or distance, distance)
+            if distance < bestDistance then
+                best, bestDistance = unit, distance
+            end
+        end
+    end
+    LOG(string.format('MENU BATTLE: a click at %d, %d: %d units around, %s', pick.x, pick.y, table.getn(pick.ids),
+        best and ('unit ' .. tostring(best:GetEntityId()) .. ' drawn ' .. math.floor(math.sqrt(bestDistance)) ..
+        ' px from it') or ('none within 60 px (nearest ' .. tostring(nearest and math.floor(math.sqrt(nearest))) ..
+        ' px)')))
+    if best then
+        Follow(best, UnitName(best))
+    end
+end
+
+--- A click at screen point x, y in the 3D view: asks the sim for the units around the camera (the UI has no army to
+--- list them from), then follows the one drawn there (OnNear). False outside the 3D view.
+local function AskNear()
+    captured.nearAsked = GetSystemTimeSeconds()
+    local r = math.max(40, captured.zoom * 2)
+    SimCallback({ Func = 'FafreBattleShowcase', Args = { near = { captured.at[1], captured.at[3], r } } })
+end
+
+function PickAt(x, y)
+    if not captured or not captured.at then
+        return false
+    end
+    -- Matched now against the units listed around the camera (asked for every half second while the view shows, so
+    -- the click is compared with where they are drawn this frame); with no list yet, once one comes.
+    if table.getn(lastNear) > 0 then
+        captured.pick = { x = x, y = y, ids = lastNear }
+        MatchPick()
+    else
+        captured.pick = { x = x, y = y }
+        AskNear()
+    end
+    return true
+end
+
+--- The units the sim last listed around the camera (tests).
+function LastNear()
+    return lastNear
+end
+
+--- The sim's answer (UserSync): the unit to hold on, or why there is none; or the units around the camera.
 function OnShowcase(answer)
+    if type(answer) == 'table' and answer.near then
+        OnNear(answer.near)
+        return
+    end
     if not captured or type(answer) ~= 'table' or answer.bp ~= captured.bp then
         return
     end
@@ -467,11 +554,35 @@ function Release()
         if camera then
             camera:EnableEaseInOut()
         end
+        SelectUnits(nil)
+        ConExecute('ren_SelectBoxes false')
+        lastNear = {} -- the next view lists the units around its own place
+        -- A unit brought in for the view goes with it.
+        if InBattle() then
+            SimCallback({ Func = 'FafreBattleShowcase', Args = { release = true } })
+        end
         LOG('MENU BATTLE: showcase over')
     end
 end
 
---- The unit shown: { bp, name, id, how ("live", "brought"), none (why there is none), found }, or false.
+--- Follows `unit` (a unit the player clicked in the 3D view) instead, named `name`.
+function Follow(unit, name)
+    if not captured or not unit or unit:IsDead() then
+        return false
+    end
+    local blueprint = unit:GetBlueprint() or {}
+    captured.id = unit:GetEntityId()
+    captured.bp = string.lower(blueprint.BlueprintId or captured.bp)
+    captured.name = name or captured.bp
+    captured.how = 'picked'
+    captured.none = nil
+    captured.track = nil -- selected and followed from the next frame
+    LOG('MENU BATTLE: following a unit the player picked: ' .. captured.bp .. ' ' .. tostring(captured.id))
+    return true
+end
+
+--- The unit shown: { bp, name, id, how ("live", "brought", "picked"), none (why there is none), found, drawn (where
+--- the game draws it this frame) }, or false.
 function Captured()
     return captured
 end
@@ -503,9 +614,16 @@ function FollowFrame(delta)
     if not camera then
         return
     end
+    if captured.pick and captured.pick.ids then
+        MatchPick()
+    end
+    if captured.at and (not captured.nearAsked or GetSystemTimeSeconds() - captured.nearAsked > 0.5) then
+        AskNear()
+    end
     local unit = captured.id and GetUnitById(captured.id)
     if not unit or unit:IsDead() then
-        -- It died: another one soon. None in the battle: asked again now and then. No answer yet: asked again late.
+        -- It died: another one soon (of the kind followed). None in the battle: asked again now and then. No answer
+        -- yet: asked again late.
         local wait = (captured.id and kAskAgainSeconds) or (captured.none and 10) or 5
         if GetSystemTimeSeconds() - captured.asked > wait then
             Ask()
@@ -517,10 +635,48 @@ function FollowFrame(delta)
         captured.heading = captured.heading + delta * kTurnPerSecond
     end
     captured.zoom = captured.zoom + (captured.wanted - captured.zoom) * math.min(1, delta * 6)
-    local position = unit:GetPosition()
+    -- The unit's position moves on only with the sim's ticks (ten a second), and the camera following those steps
+    -- jumped. The game draws a unit between its last two ticks' positions; the camera aims where it is drawn.
+    local now = GetSystemTimeSeconds()
+    local raw = unit:GetPosition()
+    local track = captured.track
+    if not track or track.id ~= captured.id then
+        track = { id = captured.id, prev = raw, cur = raw, at = now, step = 0.1 }
+        captured.track = track
+        -- Shown as the game shows a chosen unit: its selection box.
+        SelectUnits({ unit })
+        ConExecute('ren_SelectBoxes true')
+    elseif raw[1] ~= track.cur[1] or raw[2] ~= track.cur[2] or raw[3] ~= track.cur[3] then
+        track.step = math.max(0.05, math.min(0.3, now - track.at))
+        track.prev, track.cur, track.at = track.cur, raw, now
+    end
+    local t = math.min(1, (now - track.at) / track.step)
+    local drawn = Vector(track.prev[1] + (track.cur[1] - track.prev[1]) * t,
+        track.prev[2] + (track.cur[2] - track.prev[2]) * t, track.prev[3] + (track.cur[3] - track.prev[3]) * t)
+    captured.drawn = drawn
+    -- Each frame's move closes on its aim over kFollowSeconds, so the camera trails a moving unit by its speed times
+    -- that (an aircraft: two units, much of the view from close by); aimed that much ahead, it is on the unit.
+    local lead = kFollowSeconds / track.step
+    local position = Vector(drawn[1] + (track.cur[1] - track.prev[1]) * lead,
+        drawn[2] + (track.cur[2] - track.prev[2]) * lead, drawn[3] + (track.cur[3] - track.prev[3]) * lead)
+    -- The camera aims at the ground, so a unit above it (an aircraft) sat above the middle of the view, small and far.
+    -- Aimed instead where the line from the eye through the unit meets the ground (h / tan(pitch) further along the
+    -- heading; the view's direction is sin(heading) x, cos(heading) z), and backed off by the length of that line below
+    -- the unit (h / sin(pitch)), the unit is in the middle at the chosen distance.
+    local zoom = captured.zoom
+    local focus = camera:GetFocusPosition()
+    local ground = focus and focus[2] or position[2]
+    local height = position[2] - ground
+    if height > 1.5 then
+        local pitch = math.max(0.15, captured.pitch)
+        local reach = height / math.tan(pitch)
+        position = Vector(position[1] + math.sin(captured.heading) * reach, ground,
+            position[3] + math.cos(captured.heading) * reach)
+        zoom = zoom + height / math.sin(pitch)
+    end
     -- A short timed move each frame, not SnapTo: outside a timed move the camera takes its pitch from the zoom and
     -- keeps the view where the last move left it. Without easing (Capture) it closes in at an even pace.
-    camera:MoveTo(position, { captured.heading, captured.pitch, 0 }, captured.zoom, kFollowSeconds)
+    camera:MoveTo(position, { captured.heading, captured.pitch, 0 }, zoom, kFollowSeconds)
     captured.at = position
 end
 
