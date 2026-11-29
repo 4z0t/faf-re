@@ -20,7 +20,7 @@
 >
 > - **I rebuilt the engine and offered it to FAF for free.** It plays FAF's games bit for bit like FAF's exe.
 > - **I did the integration work in FAF's projects myself.** Some of it was merged. The rest waits, including five game-code fixes ([fa#7414](https://github.com/FAForever/fa/pull/7414) to [fa#7418](https://github.com/FAForever/fa/pull/7418)) with no maintainer review since 16 November.
-> - **One maintainer decided the engine had to live in FAF's own fork, [FAForever/faf-re](https://github.com/FAForever/faf-re), without asking me.** They didn't rebuild it, but they forked it and handed me admin rights there, and every objection got the same answer: you have admin rights, go work there.
+> - **One maintainer decided the engine had to live in FAF's own fork, [FAForever/faf-re](https://github.com/FAForever/faf-re), after I told them I didn't want one.** They didn't rebuild it, but they forked it and handed me admin rights there, and every objection got the same answer: you have admin rights, go work there.
 > - **Some reports end at the report.** In [#488](https://github.com/Draiget/scfa-re/issues/488) the fixes shipped the next day, and the reporter would test them only once they're on FAF Develop.
 > - **From my side, they simply don't need it.** The engine is dismissed on principle because they didn't build it themselves. I'm not putting up with the toxicity that comes with it. I build this for the players who want it, not for the loudest few who seem to run the community.
 >
