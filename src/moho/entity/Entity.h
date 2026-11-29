@@ -323,8 +323,8 @@ namespace moho
     gpg::fastvector_n<Entity*, 4> mVec; // +0x08, sorted by `Entity::id_`
   };
 
-  static_assert(offsetof(EntitySetBase, mVec) == 0x08, "EntitySetBase::mVec offset must be 0x08");
-  static_assert(sizeof(EntitySetBase) == 0x28, "EntitySetBase size must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(EntitySetBase, mVec) == 0x08, "EntitySetBase::mVec offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(EntitySetBase) == 0x28, "EntitySetBase size must be 0x28");
 
   /**
    * The set as `T*`s. Entries go in and come out through `static_cast`:
@@ -584,7 +584,7 @@ namespace moho
     [[nodiscard]] static Slot* LowerBound(const T* needle, Slot* first, Slot* last) noexcept;
   };
 
-  static_assert(sizeof(EntitySetTemplate<Entity>) == 0x28, "EntitySetTemplate<Entity> size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(EntitySetTemplate<Entity>) == 0x28, "EntitySetTemplate<Entity> size must be 0x28");
 
   /**
    * An entity set the reflection keeps apart from `EntitySetTemplate<T>` and
@@ -621,7 +621,7 @@ namespace moho
   using UnitSet = EntitySetTemplate<Unit>;
   using WeakUnitSet = WeakEntitySetTemplate<Unit>;
 
-  static_assert(sizeof(WeakEntitySetTemplate<Unit>) == 0x28, "WeakEntitySetTemplate<Unit> size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(WeakEntitySetTemplate<Unit>) == 0x28, "WeakEntitySetTemplate<Unit> size must be 0x28");
 
   /**
    * Tag of the Sim's dirty-entity list, `Sim::mCoordEntities`: every entity
@@ -2732,7 +2732,7 @@ namespace moho
    */
   int ENTSCR_ResolveBoneIndex(Entity* entity, LuaPlus::LuaStackObject& boneIdentifier, bool allowNilAndSpecialIndices);
 
-  static_assert(sizeof(Entity) == 0x270, "Entity size must be 0x270");
+  FAF_LAYOUT_ASSERT(sizeof(Entity) == 0x270, "Entity size must be 0x270");
 
   // `SEntAttachInfo`'s weak link to its parent needs `Entity` complete: linking
   // and decoding are the casts to and from the entity's `WeakObject`.
@@ -2754,11 +2754,11 @@ namespace moho
   }
   // id_ sits right behind the 8-byte dirty-list node base, which therefore
   // starts at 0x60.
-  static_assert(offsetof(Entity, id_) == 0x68, "Entity::id_ offset must be 0x68");
-  static_assert(offsetof(Entity, BluePrint) == 0x6C, "Entity::BluePrint offset must be 0x6C");
-  static_assert(offsetof(Entity, mTickCreated) == 0x70, "Entity::mTickCreated offset must be 0x70");
-  static_assert(offsetof(Entity, mReserved74) == 0x74, "Entity::mReserved74 offset must be 0x74");
-  static_assert(offsetof(Entity, mVarDat) == 0x78, "Entity::mVarDat offset must be 0x78");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, id_) == 0x68, "Entity::id_ offset must be 0x68");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, BluePrint) == 0x6C, "Entity::BluePrint offset must be 0x6C");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mTickCreated) == 0x70, "Entity::mTickCreated offset must be 0x70");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mReserved74) == 0x74, "Entity::mReserved74 offset must be 0x74");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mVarDat) == 0x78, "Entity::mVarDat offset must be 0x78");
 
   /**
    * Every lane the flattened spelling used to assert directly, now expressed
@@ -2773,7 +2773,7 @@ namespace moho
     template <std::size_t kLane, std::size_t kExpected>
     struct Lane
     {
-      static_assert(kBlock + kLane == kExpected, "Entity variable-data lane sits at the wrong offset");
+      FAF_LAYOUT_ASSERT(kBlock + kLane == kExpected, "Entity variable-data lane sits at the wrong offset");
     };
 
     Lane<offsetof(SSTIEntityVariableData, mScmResource), 0x78> mMeshResource;
@@ -2803,26 +2803,29 @@ namespace moho
     Lane<offsetof(SSTIEntityVariableData, mUnderlayTexture), 0x120> mUnderlayTexture;
     Lane<offsetof(SSTIEntityVariableData, mIntelAttributes), 0x128> mIntelAttributes;
   };
-  static_assert(offsetof(Entity, SimulationRef) == 0x148, "Entity::SimulationRef offset must be 0x148");
-  static_assert(offsetof(Entity, ArmyRef) == 0x14C, "Entity::ArmyRef offset must be 0x14C");
-  static_assert(offsetof(Entity, mPendingTransform) == 0x150, "Entity::mPendingTransform offset must be 0x150");
-  static_assert(offsetof(Entity, mPositionHistory) == 0x16C, "Entity::mPositionHistory offset must be 0x16C");
-  static_assert(offsetof(Entity, mPendingVelocityScale) == 0x170, "Entity::mPendingVelocityScale offset must be 0x170");
-  static_assert(offsetof(Entity, mLastTickProcessed) == 0x174, "Entity::mLastTickProcessed offset must be 0x174");
-  static_assert(offsetof(Entity, CollisionExtents) == 0x178, "Entity::CollisionExtents offset must be 0x178");
-  static_assert(offsetof(Entity, mAttachedEntities) == 0x17C, "Entity::mAttachedEntities offset must be 0x17C");
-  static_assert(offsetof(Entity, mAttachInfo) == 0x18C, "Entity::mAttachInfo offset must be 0x18C");
-  static_assert(offsetof(Entity, DestroyQueuedFlag) == 0x1B9, "Entity::DestroyQueuedFlag offset must be 0x1B9");
-  static_assert(offsetof(Entity, mResId) == 0x1BC, "Entity::mResId offset must be 0x1BC");
-  static_assert(offsetof(Entity, mIntelManager) == 0x1D8, "Entity::mIntelManager offset must be 0x1D8");
-  static_assert(offsetof(Entity, mInterfaceCreated) == 0x1EC, "Entity::mInterfaceCreated offset must be 0x1EC");
-  static_assert(offsetof(Entity, mScroller) == 0x1F0, "Entity::mScroller offset must be 0x1F0");
-  static_assert(offsetof(Entity, mPhysBody) == 0x1F4, "Entity::mPhysBody offset must be 0x1F4");
-  static_assert(offsetof(Entity, mUniqueName) == 0x1FC, "Entity::mUniqueName offset must be 0x1FC");
-  static_assert(offsetof(Entity, mShooters) == 0x218, "Entity::mShooters offset must be 0x218");
-  static_assert(offsetof(Entity, mAABox) == 0x240, "Entity::mAABox offset must be 0x240");
-  static_assert(offsetof(Entity, mLuaPositionCache) == 0x258, "Entity::mLuaPositionCache offset must be 0x258");
-  static_assert(offsetof(Entity, mMotor) == 0x26C, "Entity::mMotor offset must be 0x26C");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, SimulationRef) == 0x148, "Entity::SimulationRef offset must be 0x148");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, ArmyRef) == 0x14C, "Entity::ArmyRef offset must be 0x14C");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mPendingTransform) == 0x150, "Entity::mPendingTransform offset must be 0x150");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mPositionHistory) == 0x16C, "Entity::mPositionHistory offset must be 0x16C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(Entity, mPendingVelocityScale) == 0x170,
+    "Entity::mPendingVelocityScale offset must be 0x170"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mLastTickProcessed) == 0x174, "Entity::mLastTickProcessed offset must be 0x174");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, CollisionExtents) == 0x178, "Entity::CollisionExtents offset must be 0x178");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mAttachedEntities) == 0x17C, "Entity::mAttachedEntities offset must be 0x17C");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mAttachInfo) == 0x18C, "Entity::mAttachInfo offset must be 0x18C");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, DestroyQueuedFlag) == 0x1B9, "Entity::DestroyQueuedFlag offset must be 0x1B9");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mResId) == 0x1BC, "Entity::mResId offset must be 0x1BC");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mIntelManager) == 0x1D8, "Entity::mIntelManager offset must be 0x1D8");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mInterfaceCreated) == 0x1EC, "Entity::mInterfaceCreated offset must be 0x1EC");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mScroller) == 0x1F0, "Entity::mScroller offset must be 0x1F0");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mPhysBody) == 0x1F4, "Entity::mPhysBody offset must be 0x1F4");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mUniqueName) == 0x1FC, "Entity::mUniqueName offset must be 0x1FC");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mShooters) == 0x218, "Entity::mShooters offset must be 0x218");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mAABox) == 0x240, "Entity::mAABox offset must be 0x240");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mLuaPositionCache) == 0x258, "Entity::mLuaPositionCache offset must be 0x258");
+  FAF_LAYOUT_ASSERT(offsetof(Entity, mMotor) == 0x26C, "Entity::mMotor offset must be 0x26C");
 
   /**
    * Metatable factory for `Entity`. Declared beside the type so every
@@ -2843,6 +2846,9 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(sizeof(CScrLuaMetatableFactory<Entity>) == 0x08, "CScrLuaMetatableFactory<Entity> size must be 0x8");
+  FAF_LAYOUT_ASSERT(
+    sizeof(CScrLuaMetatableFactory<Entity>) == 0x08,
+    "CScrLuaMetatableFactory<Entity> size must be 0x8"
+  );
 
 } // namespace moho

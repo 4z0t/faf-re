@@ -33,7 +33,7 @@ namespace moho
       std::uint16_t zPos;
       std::uint16_t zSize;
     };
-    static_assert(sizeof(Rect16) == 0x08, "CTesselator::Rect16 size must be 0x08");
+    FAF_LAYOUT_ASSERT(sizeof(Rect16) == 0x08, "CTesselator::Rect16 size must be 0x08");
 
     /**
      * Address: 0x0080B9B0 (FUN_0080B9B0, ITesselator's scalar deleting destructor, slot 0)
@@ -90,7 +90,7 @@ namespace moho
       std::int32_t childBottomLeftIndex;
       std::int32_t childBottomRightIndex;
     };
-    static_assert(sizeof(SplitWorkNode) == 0x20, "CTesselator::SplitWorkNode size must be 0x20");
+    FAF_LAYOUT_ASSERT(sizeof(SplitWorkNode) == 0x20, "CTesselator::SplitWorkNode size must be 0x20");
 
     /**
      * Address: 0x0080BB70 (FUN_0080BB70, ??1CTesselator@Moho@@QAE@@Z)
@@ -451,20 +451,20 @@ namespace moho
     std::uint16_t mLookup[0x40000];                               // +0xCD328
   };
 
-  static_assert(offsetof(CTesselator, mRectCache) == 0x90, "CTesselator::mRectCache offset must be 0x90");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CTesselator, mRectCache) == 0x90, "CTesselator::mRectCache offset must be 0x90");
+  FAF_LAYOUT_ASSERT(
     offsetof(CTesselator, mCollisionRectLut) == 0x7EFE0,
     "CTesselator::mCollisionRectLut offset must be 0x7EFE0"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CTesselator, mSplitWorkQueue) == 0x7F030,
     "CTesselator::mSplitWorkQueue offset must be 0x7F030"
   );
-  static_assert(offsetof(CTesselator, mRectIndices) == 0xCD240, "CTesselator::mRectIndices offset must be 0xCD240");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CTesselator, mRectIndices) == 0xCD240, "CTesselator::mRectIndices offset must be 0xCD240");
+  FAF_LAYOUT_ASSERT(
     offsetof(CTesselator, mClipPolygonScratch) == 0xCD2D0,
     "CTesselator::mClipPolygonScratch offset must be 0xCD2D0"
   );
-  static_assert(offsetof(CTesselator, mLookup) == 0xCD328, "CTesselator::mLookup offset must be 0xCD328");
-  static_assert(sizeof(CTesselator) == 0x14D328, "CTesselator size must be 0x14D328");
+  FAF_LAYOUT_ASSERT(offsetof(CTesselator, mLookup) == 0xCD328, "CTesselator::mLookup offset must be 0xCD328");
+  FAF_LAYOUT_ASSERT(sizeof(CTesselator) == 0x14D328, "CTesselator size must be 0x14D328");
 } // namespace moho

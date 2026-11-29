@@ -44,8 +44,6 @@ namespace fa
       alignas(T) std::byte data[SlabSize * sizeof(T)];
     };
 
-    static_assert(sizeof(T) >= sizeof(FreeNode), "a free node is stored in the node's own memory");
-
   public:
     using value_type = T;
     using size_type = std::size_t;
@@ -126,6 +124,7 @@ namespace fa
         return head_;
       }
       if (freeList_ == nullptr) {
+        static_assert(sizeof(T) >= sizeof(FreeNode), "a free node is stored in the node's own memory");
         auto* const slab = static_cast<Slab*>(::operator new(sizeof(Slab)));
         slab->next = slabs_;
         slabs_ = slab;
@@ -158,6 +157,7 @@ namespace fa
         head_ = nullptr;
         return;
       }
+      static_assert(sizeof(T) >= sizeof(FreeNode), "a free node is stored in the node's own memory");
       freeList_ = ::new (static_cast<void*>(p)) FreeNode{freeList_};
     }
 

@@ -94,7 +94,7 @@ namespace
   };
 
 #if FAFRE_ARCH_X86
-  static_assert(sizeof(RangeRingGeometryBuildState) == 0x10, "RangeRingGeometryBuildState size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(RangeRingGeometryBuildState) == 0x10, "RangeRingGeometryBuildState size must be 0x10");
 #endif
 
   /**

@@ -93,7 +93,7 @@ namespace
   {
     std::uint8_t bytes[0x18]; // +0x00 opaque 24-byte shoreline mesh record
   };
-  static_assert(sizeof(ShorelineMeshRecord) == 0x18, "ShorelineMeshRecord size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(ShorelineMeshRecord) == 0x18, "ShorelineMeshRecord size must be 0x18");
 
   constexpr std::int32_t kMaxShorelineTriangles = 4094;
 

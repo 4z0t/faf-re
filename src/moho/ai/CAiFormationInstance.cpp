@@ -255,15 +255,15 @@ namespace
     gpg::RType::load_func_t mSerLoadFunc;
     gpg::RType::save_func_t mSerSaveFunc;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitOffsetInfoSerializerHelperNode, mSerLoadFunc) == 0x0C,
     "SUnitOffsetInfoSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitOffsetInfoSerializerHelperNode, mSerSaveFunc) == 0x10,
     "SUnitOffsetInfoSerializerHelperNode::mSerSaveFunc offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(SUnitOffsetInfoSerializerHelperNode) == 0x14,
     "SUnitOffsetInfoSerializerHelperNode size must be 0x14"
   );
@@ -313,15 +313,18 @@ namespace
     gpg::RType::load_func_t mSerLoadFunc;
     gpg::RType::save_func_t mSerSaveFunc;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SOffsetInfoSerializerHelperNode, mSerLoadFunc) == 0x0C,
     "SOffsetInfoSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SOffsetInfoSerializerHelperNode, mSerSaveFunc) == 0x10,
     "SOffsetInfoSerializerHelperNode::mSerSaveFunc offset must be 0x10"
   );
-  static_assert(sizeof(SOffsetInfoSerializerHelperNode) == 0x14, "SOffsetInfoSerializerHelperNode size must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    sizeof(SOffsetInfoSerializerHelperNode) == 0x14,
+    "SOffsetInfoSerializerHelperNode size must be 0x14"
+  );
 
   /// Demangled: gpg::SerSaveLoadHelper<class Moho::IFormationInstance>
   struct IFormationInstanceSerializerHelperNode : public gpg::SerHelperBase
@@ -369,15 +372,15 @@ namespace
     gpg::RType::load_func_t mSerLoadFunc;
     gpg::RType::save_func_t mSerSaveFunc;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(IFormationInstanceSerializerHelperNode, mSerLoadFunc) == 0x0C,
     "IFormationInstanceSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(IFormationInstanceSerializerHelperNode, mSerSaveFunc) == 0x10,
     "IFormationInstanceSerializerHelperNode::mSerSaveFunc offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(IFormationInstanceSerializerHelperNode) == 0x14,
     "IFormationInstanceSerializerHelperNode size must be 0x14"
   );
@@ -428,15 +431,15 @@ namespace
     gpg::RType::load_func_t mSerLoadFunc;
     gpg::RType::save_func_t mSerSaveFunc;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SAssignedLocInfoSerializerHelperNode, mSerLoadFunc) == 0x0C,
     "SAssignedLocInfoSerializerHelperNode::mSerLoadFunc offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SAssignedLocInfoSerializerHelperNode, mSerSaveFunc) == 0x10,
     "SAssignedLocInfoSerializerHelperNode::mSerSaveFunc offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(SAssignedLocInfoSerializerHelperNode) == 0x14,
     "SAssignedLocInfoSerializerHelperNode size must be 0x14"
   );
@@ -1434,7 +1437,7 @@ namespace
     Wm3::Vec3f relativeRotated; // +0x10
     float weight;               // +0x1C (constant 1.0f in the shipped binary)
   };
-  static_assert(sizeof(SFormationRunScriptUnitDesc) == 0x20, "SFormationRunScriptUnitDesc size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(SFormationRunScriptUnitDesc) == 0x20, "SFormationRunScriptUnitDesc size must be 0x20");
 
   /**
    * One formation-slot candidate scored for greedy unit assignment.
@@ -1471,7 +1474,7 @@ namespace
     float weight;                     // +0x1C
     moho::EntityCategorySet category; // +0x20 (0x28 bytes)
   };
-  static_assert(sizeof(SFormationRunScriptCandidate) == 0x48, "SFormationRunScriptCandidate size must be 0x48");
+  FAF_LAYOUT_ASSERT(sizeof(SFormationRunScriptCandidate) == 0x48, "SFormationRunScriptCandidate size must be 0x48");
 
   /**
    * Comparator for the `fa::sort(candidates.begin(), candidates.end(), ...)`

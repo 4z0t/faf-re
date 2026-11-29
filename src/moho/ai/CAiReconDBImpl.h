@@ -57,7 +57,7 @@ namespace moho
   // this is a multimap, not a map.
   using ReconBlipMap = fa::multimap<SReconKey, ReconBlip*, SReconKeyLess>;
 
-  static_assert(sizeof(ReconBlipMap) == 0x0C, "ReconBlipMap size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(ReconBlipMap) == 0x0C, "ReconBlipMap size must be 0x0C");
 
   /**
    * Key payload used by `CAiReconDBImpl::mBlipMap` multimap.
@@ -112,9 +112,9 @@ namespace moho
 
     static gpg::RType* sType;
   };
-  static_assert(sizeof(SReconKey) == 0x0C, "SReconKey size must be 0x0C");
-  static_assert(offsetof(SReconKey, sourceEntity) == 0x00, "SReconKey::sourceEntity offset must be 0x00");
-  static_assert(offsetof(SReconKey, sourceEntityId) == 0x08, "SReconKey::sourceEntityId offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SReconKey) == 0x0C, "SReconKey size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SReconKey, sourceEntity) == 0x00, "SReconKey::sourceEntity offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SReconKey, sourceEntityId) == 0x08, "SReconKey::sourceEntityId offset must be 0x08");
 
   /**
    * VFTABLE: 0x00E1D8D4
@@ -418,7 +418,7 @@ namespace moho
       std::uint8_t pad_09_0B[0x03];
       EReconFlags detectedFlags;
     };
-    static_assert(sizeof(SNewBlip) == 0x0C, "CAiReconDBImpl::SNewBlip size must be 0x0C");
+    FAF_LAYOUT_ASSERT(sizeof(SNewBlip) == 0x0C, "CAiReconDBImpl::SNewBlip size must be 0x0C");
 
   public:
     /**
@@ -639,27 +639,27 @@ namespace moho
     std::uint8_t mPadA9[0x07];                   // +0xA9
   };
 
-  static_assert(sizeof(CAiReconDBImpl) == 0xB0, "CAiReconDBImpl size must be 0xB0");
-  static_assert(offsetof(CAiReconDBImpl, mBlipMap) == 0x04, "CAiReconDBImpl::mBlipMap offset must be 0x04");
-  static_assert(offsetof(CAiReconDBImpl, mBblips) == 0x10, "CAiReconDBImpl::mBblips offset must be 0x10");
-  static_assert(offsetof(CAiReconDBImpl, mTempBlips) == 0x20, "CAiReconDBImpl::mTempBlips offset must be 0x20");
-  static_assert(offsetof(CAiReconDBImpl, mArmy) == 0x30, "CAiReconDBImpl::mArmy offset must be 0x30");
-  static_assert(offsetof(CAiReconDBImpl, mMapData) == 0x34, "CAiReconDBImpl::mMapData offset must be 0x34");
-  static_assert(offsetof(CAiReconDBImpl, mSim) == 0x38, "CAiReconDBImpl::mSim offset must be 0x38");
-  static_assert(offsetof(CAiReconDBImpl, mIMap) == 0x3C, "CAiReconDBImpl::mIMap offset must be 0x3C");
-  static_assert(offsetof(CAiReconDBImpl, mVisionGrid) == 0x40, "CAiReconDBImpl::mVisionGrid offset must be 0x40");
-  static_assert(offsetof(CAiReconDBImpl, mWaterGrid) == 0x48, "CAiReconDBImpl::mWaterGrid offset must be 0x48");
-  static_assert(offsetof(CAiReconDBImpl, mRadarGrid) == 0x50, "CAiReconDBImpl::mRadarGrid offset must be 0x50");
-  static_assert(offsetof(CAiReconDBImpl, mSonarGrid) == 0x58, "CAiReconDBImpl::mSonarGrid offset must be 0x58");
-  static_assert(offsetof(CAiReconDBImpl, mOmniGrid) == 0x60, "CAiReconDBImpl::mOmniGrid offset must be 0x60");
-  static_assert(offsetof(CAiReconDBImpl, mRCIGrid) == 0x68, "CAiReconDBImpl::mRCIGrid offset must be 0x68");
-  static_assert(offsetof(CAiReconDBImpl, mSCIGrid) == 0x70, "CAiReconDBImpl::mSCIGrid offset must be 0x70");
-  static_assert(offsetof(CAiReconDBImpl, mVCIGrid) == 0x78, "CAiReconDBImpl::mVCIGrid offset must be 0x78");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CAiReconDBImpl) == 0xB0, "CAiReconDBImpl size must be 0xB0");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mBlipMap) == 0x04, "CAiReconDBImpl::mBlipMap offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mBblips) == 0x10, "CAiReconDBImpl::mBblips offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mTempBlips) == 0x20, "CAiReconDBImpl::mTempBlips offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mArmy) == 0x30, "CAiReconDBImpl::mArmy offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mMapData) == 0x34, "CAiReconDBImpl::mMapData offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mSim) == 0x38, "CAiReconDBImpl::mSim offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mIMap) == 0x3C, "CAiReconDBImpl::mIMap offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mVisionGrid) == 0x40, "CAiReconDBImpl::mVisionGrid offset must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mWaterGrid) == 0x48, "CAiReconDBImpl::mWaterGrid offset must be 0x48");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mRadarGrid) == 0x50, "CAiReconDBImpl::mRadarGrid offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mSonarGrid) == 0x58, "CAiReconDBImpl::mSonarGrid offset must be 0x58");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mOmniGrid) == 0x60, "CAiReconDBImpl::mOmniGrid offset must be 0x60");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mRCIGrid) == 0x68, "CAiReconDBImpl::mRCIGrid offset must be 0x68");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mSCIGrid) == 0x70, "CAiReconDBImpl::mSCIGrid offset must be 0x70");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mVCIGrid) == 0x78, "CAiReconDBImpl::mVCIGrid offset must be 0x78");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiReconDBImpl, mVisibleToReconCategory) == 0x80,
     "CAiReconDBImpl::mVisibleToReconCategory offset must be 0x80"
   );
-  static_assert(offsetof(CAiReconDBImpl, mFogOfWar) == 0xA8, "CAiReconDBImpl::mFogOfWar offset must be 0xA8");
+  FAF_LAYOUT_ASSERT(offsetof(CAiReconDBImpl, mFogOfWar) == 0xA8, "CAiReconDBImpl::mFogOfWar offset must be 0xA8");
   /// Engine addition (`sim_ReconBlipIndex`): forgets `db`'s blip id index (rebuilt on next use).
   void RECON_DropBlipIndex(const CAiReconDBImpl* db);
 

@@ -1738,14 +1738,14 @@ namespace
     std::byte pad00[68];
     std::uint32_t lane44;
   };
-  static_assert(offsetof(OwnerWordLaneAt68, lane44) == 68, "OwnerWordLaneAt68::lane44 offset must be 68");
+  FAF_LAYOUT_ASSERT(offsetof(OwnerWordLaneAt68, lane44) == 68, "OwnerWordLaneAt68::lane44 offset must be 68");
 
   struct OwnerWordWritePair
   {
     OwnerWordLaneAt68* owner;
     std::uint32_t value;
   };
-  static_assert(sizeof(OwnerWordWritePair) == 0x08, "OwnerWordWritePair size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(OwnerWordWritePair) == 0x08, "OwnerWordWritePair size must be 0x08");
 
   /**
    * Address: 0x009284D0 (FUN_009284D0)

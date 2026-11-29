@@ -988,11 +988,11 @@ struct LuaCall
   int m_numArgs = 0;           // +0x18 arguments pushed so far
   int m_startResults = 0;      // +0x1C stack index the first result lands at
 };
-static_assert(offsetof(LuaCall, m_state) == 0x00, "LuaCall::m_state offset must be 0x00");
-static_assert(offsetof(LuaCall, m_functionObj) == 0x04, "LuaCall::m_functionObj offset must be 0x04");
-static_assert(offsetof(LuaCall, m_numArgs) == 0x18, "LuaCall::m_numArgs offset must be 0x18");
-static_assert(offsetof(LuaCall, m_startResults) == 0x1C, "LuaCall::m_startResults offset must be 0x1C");
-static_assert(sizeof(LuaCall) == 0x20, "LuaCall size must be 0x20");
+FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_state) == 0x00, "LuaCall::m_state offset must be 0x00");
+FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_functionObj) == 0x04, "LuaCall::m_functionObj offset must be 0x04");
+FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_numArgs) == 0x18, "LuaCall::m_numArgs offset must be 0x18");
+FAF_LAYOUT_ASSERT(offsetof(LuaCall, m_startResults) == 0x1C, "LuaCall::m_startResults offset must be 0x1C");
+FAF_LAYOUT_ASSERT(sizeof(LuaCall) == 0x20, "LuaCall size must be 0x20");
 
 /**
  * Address: 0x00909A00 (FUN_00909A00)

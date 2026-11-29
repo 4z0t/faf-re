@@ -233,8 +233,8 @@ namespace moho
     {
       // A quaternion followed by a position, 0x1C bytes: that is `VTransform`,
       // which is also exactly what `entity.mVarDat.mCurTransform` already is.
-      static_assert(sizeof(VTransform) == 0x1C, "VTransform size must be 0x1C");
-      static_assert(offsetof(VTransform, pos_) == 0x10, "VTransform::pos_ offset must be 0x10");
+      FAF_LAYOUT_ASSERT(sizeof(VTransform) == 0x1C, "VTransform size must be 0x1C");
+      FAF_LAYOUT_ASSERT(offsetof(VTransform, pos_) == 0x10, "VTransform::pos_ offset must be 0x10");
 
       const VTransform& stackLane = entity.mVarDat.mCurTransform;
       effect.SetNParam(0, &stackLane.pos_.x, 3);

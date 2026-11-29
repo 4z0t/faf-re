@@ -144,5 +144,5 @@ namespace moho
     virtual void GetResultCell(HPathCell* outCell) const = 0;
   };
 
-  static_assert(sizeof(IPathTraveler) == 0x0C, "IPathTraveler size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(IPathTraveler) == 0x0C, "IPathTraveler size must be 0x0C");
 } // namespace moho

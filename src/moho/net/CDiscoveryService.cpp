@@ -210,8 +210,8 @@ namespace
     }
   };
 
-  static_assert(sizeof(CDiscoveryServicePullTask) == 0x18, "CDiscoveryServicePullTask size must be 0x18");
-  static_assert(sizeof(CDiscoveryServicePushTask) == 0x1C, "CDiscoveryServicePushTask size must be 0x1C");
+  FAF_LAYOUT_ASSERT(sizeof(CDiscoveryServicePullTask) == 0x18, "CDiscoveryServicePullTask size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CDiscoveryServicePushTask) == 0x1C, "CDiscoveryServicePushTask size must be 0x1C");
   // Array-size checks, not static_assert: the x64 build compiles the x86 layout
   // asserts out, and these two must hold there too.
   using PullTaskFitsStorage =

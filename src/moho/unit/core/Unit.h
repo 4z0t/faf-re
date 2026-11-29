@@ -188,7 +188,7 @@ namespace moho
     std::int32_t key;
     std::int32_t value;
   };
-  static_assert(sizeof(SExtraUnitDataPair) == 0x08, "SExtraUnitDataPair size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SExtraUnitDataPair) == 0x08, "SExtraUnitDataPair size must be 0x08");
 
   /**
    * Sync-filter extra data record owned by Sim::AdvanceBeat scratch vector.
@@ -212,8 +212,8 @@ namespace moho
     EntId unitEntityId;                                  // +0x18
     std::int32_t syncAuxWord1C;                          // +0x1C (not written by Sim::AdvanceBeat)
   };
-  static_assert(sizeof(SExtraUnitData) == 0x20, "SExtraUnitData size must be 0x20");
-  static_assert(offsetof(SExtraUnitData, unitEntityId) == 0x18, "SExtraUnitData::unitEntityId offset must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(SExtraUnitData) == 0x20, "SExtraUnitData size must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(SExtraUnitData, unitEntityId) == 0x18, "SExtraUnitData::unitEntityId offset must be 0x18");
 
   /**
    * Reflection type in RTTI: Moho::SInfoCache
@@ -263,26 +263,32 @@ namespace moho
     float mFormationDistanceMetric;       // +0x18
     Wm3::Vector3f mFormationHeadingHint;  // +0x1C
   };
-  static_assert(offsetof(SInfoCache, mFormationLayer) == 0x00, "SInfoCache::mFormationLayer offset must be 0x00");
-  static_assert(offsetof(SInfoCache, mFormationLeadRef) == 0x04, "SInfoCache::mFormationLeadRef offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SInfoCache, mFormationLayer) == 0x00, "SInfoCache::mFormationLayer offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SInfoCache, mFormationLeadRef) == 0x04,
+    "SInfoCache::mFormationLeadRef offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SInfoCache, mFormationPriorityOrder) == 0x0C,
     "SInfoCache::mFormationPriorityOrder offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SInfoCache, mHasFormationSpeedData) == 0x10,
     "SInfoCache::mHasFormationSpeedData offset must be 0x10"
   );
-  static_assert(offsetof(SInfoCache, mFormationTopSpeed) == 0x14, "SInfoCache::mFormationTopSpeed offset must be 0x14");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(SInfoCache, mFormationTopSpeed) == 0x14,
+    "SInfoCache::mFormationTopSpeed offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SInfoCache, mFormationDistanceMetric) == 0x18,
     "SInfoCache::mFormationDistanceMetric offset must be 0x18"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SInfoCache, mFormationHeadingHint) == 0x1C,
     "SInfoCache::mFormationHeadingHint offset must be 0x1C"
   );
-  static_assert(sizeof(SInfoCache) == 0x28, "SInfoCache size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(SInfoCache) == 0x28, "SInfoCache size must be 0x28");
 
   /**
    * Reflection type in RTTI: Moho::SSTIUnitConstantData
@@ -327,19 +333,19 @@ namespace moho
     std::uint8_t mFake;                            // +0x0C
     std::uint8_t pad_0D[3];                        // +0x0D
   };
-  static_assert(sizeof(SSTIUnitConstantData) == 0x10, "SSTIUnitConstantData size must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SSTIUnitConstantData) == 0x10, "SSTIUnitConstantData size must be 0x10");
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIUnitConstantData, mStatsRoot) == 0x04,
     "SSTIUnitConstantData::mStatsRoot offset must be 0x04"
   );
-  static_assert(offsetof(SSTIUnitConstantData, mFake) == 0x0C, "SSTIUnitConstantData::mFake offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitConstantData, mFake) == 0x0C, "SSTIUnitConstantData::mFake offset must be 0x0C");
 
   struct SSTIUnitEconomyPair
   {
     float ENERGY; // +0x00
     float MASS;   // +0x04
   };
-  static_assert(sizeof(SSTIUnitEconomyPair) == 0x08, "SSTIUnitEconomyPair size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(SSTIUnitEconomyPair) == 0x08, "SSTIUnitEconomyPair size must be 0x08");
 
   struct UnitWeaponInfo
   {
@@ -416,21 +422,21 @@ namespace moho
     fa::string mUIMinRangeVisualId; // +0x60
     fa::string mUIMaxRangeVisualId; // +0x7C
   };
-  static_assert(sizeof(UnitWeaponInfo) == 0x98, "UnitWeaponInfo size must be 0x98");
-  static_assert(offsetof(UnitWeaponInfo, mCat1) == 0x00, "UnitWeaponInfo::mCat1 offset must be 0x00");
-  static_assert(offsetof(UnitWeaponInfo, mCat2) == 0x28, "UnitWeaponInfo::mCat2 offset must be 0x28");
-  static_assert(offsetof(UnitWeaponInfo, mLayer) == 0x50, "UnitWeaponInfo::mLayer offset must be 0x50");
-  static_assert(offsetof(UnitWeaponInfo, mMinRadius) == 0x54, "UnitWeaponInfo::mMinRadius offset must be 0x54");
-  static_assert(offsetof(UnitWeaponInfo, mMaxRadius) == 0x58, "UnitWeaponInfo::mMaxRadius offset must be 0x58");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(UnitWeaponInfo) == 0x98, "UnitWeaponInfo size must be 0x98");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mCat1) == 0x00, "UnitWeaponInfo::mCat1 offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mCat2) == 0x28, "UnitWeaponInfo::mCat2 offset must be 0x28");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mLayer) == 0x50, "UnitWeaponInfo::mLayer offset must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mMinRadius) == 0x54, "UnitWeaponInfo::mMinRadius offset must be 0x54");
+  FAF_LAYOUT_ASSERT(offsetof(UnitWeaponInfo, mMaxRadius) == 0x58, "UnitWeaponInfo::mMaxRadius offset must be 0x58");
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitWeaponInfo, mEffectiveRadius) == 0x5C,
     "UnitWeaponInfo::mEffectiveRadius offset must be 0x5C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitWeaponInfo, mUIMinRangeVisualId) == 0x60,
     "UnitWeaponInfo::mUIMinRangeVisualId offset must be 0x60"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(UnitWeaponInfo, mUIMaxRangeVisualId) == 0x7C,
     "UnitWeaponInfo::mUIMaxRangeVisualId offset must be 0x7C"
   );
@@ -443,7 +449,7 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_UnitWeaponInfoTypeInfo();
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::fastvector_n<UnitWeaponInfo, 1>) == 0xA8,
     "weapon-info vector (1 inline) size must be 0xA8"
   );
@@ -583,16 +589,16 @@ namespace moho
     bool mOverchargePaused;                           // +0x221
     std::uint8_t mPad222_227[0x06];                   // +0x222
   };
-  static_assert(sizeof(SSTIUnitVariableData) == 0x228, "SSTIUnitVariableData size must be 0x228");
-  static_assert(offsetof(SSTIUnitVariableData, mCustomName) == 0x044, "SSTIUnitVariableData::mCustomName offset");
-  static_assert(offsetof(SSTIUnitVariableData, mCommands) == 0x098, "SSTIUnitVariableData::mCommands offset");
-  static_assert(offsetof(SSTIUnitVariableData, mBuildQueue) == 0x0C8, "SSTIUnitVariableData::mBuildQueue offset");
-  static_assert(offsetof(SSTIUnitVariableData, mWeaponInfo) == 0x0F8, "SSTIUnitVariableData::mWeaponInfo offset");
-  static_assert(offsetof(SSTIUnitVariableData, mAttributes) == 0x1A0, "SSTIUnitVariableData::mAttributes offset");
-  static_assert(offsetof(SSTIUnitVariableData, mScriptbits) == 0x210, "SSTIUnitVariableData::mScriptbits offset");
-  static_assert(offsetof(SSTIUnitVariableData, mUnitStates) == 0x218, "SSTIUnitVariableData::mUnitStates offset");
-  static_assert(offsetof(SSTIUnitVariableData, mDidRefresh) == 0x220, "SSTIUnitVariableData::mDidRefresh offset");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SSTIUnitVariableData) == 0x228, "SSTIUnitVariableData size must be 0x228");
+  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mCustomName) == 0x044, "SSTIUnitVariableData::mCustomName offset");
+  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mCommands) == 0x098, "SSTIUnitVariableData::mCommands offset");
+  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mBuildQueue) == 0x0C8, "SSTIUnitVariableData::mBuildQueue offset");
+  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mWeaponInfo) == 0x0F8, "SSTIUnitVariableData::mWeaponInfo offset");
+  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mAttributes) == 0x1A0, "SSTIUnitVariableData::mAttributes offset");
+  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mScriptbits) == 0x210, "SSTIUnitVariableData::mScriptbits offset");
+  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mUnitStates) == 0x218, "SSTIUnitVariableData::mUnitStates offset");
+  FAF_LAYOUT_ASSERT(offsetof(SSTIUnitVariableData, mDidRefresh) == 0x220, "SSTIUnitVariableData::mDidRefresh offset");
+  FAF_LAYOUT_ASSERT(
     offsetof(SSTIUnitVariableData, mOverchargePaused) == 0x221,
     "SSTIUnitVariableData::mOverchargePaused offset"
   );
@@ -620,15 +626,15 @@ namespace moho
     std::int32_t mReconFlags = 0;         // +0x230
     std::uint32_t mReserved234 = 0;       // +0x234
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitVariableUpdateEntry, mVariableData) == 0x08,
     "SUnitVariableUpdateEntry::mVariableData offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SUnitVariableUpdateEntry, mReconFlags) == 0x230,
     "SUnitVariableUpdateEntry::mReconFlags offset must be 0x230"
   );
-  static_assert(sizeof(SUnitVariableUpdateEntry) == 0x238, "SUnitVariableUpdateEntry size must be 0x238");
+  FAF_LAYOUT_ASSERT(sizeof(SUnitVariableUpdateEntry) == 0x238, "SUnitVariableUpdateEntry size must be 0x238");
   /**
    * Address: 0x0055C620 (FUN_0055C620, preregister_SSTIUnitVariableDataTypeInfo)
    *
@@ -637,11 +643,11 @@ namespace moho
    */
   [[nodiscard]] gpg::RType* preregister_SSTIUnitVariableDataTypeInfo();
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(gpg::core::FastVectorN<WeakPtr<Entity>, 20>) == 0xB0,
     "FastVectorN<WeakPtr<Entity>,20> must be 0xB0"
   );
-  static_assert(sizeof(gpg::core::FastVectorN<ReconBlip*, 2>) == 0x18, "FastVectorN<ReconBlip*,2> must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(gpg::core::FastVectorN<ReconBlip*, 2>) == 0x18, "FastVectorN<ReconBlip*,2> must be 0x18");
 
   /**
    * VFTABLE: 0x00E2A574
@@ -1960,24 +1966,27 @@ namespace moho
     char pad_0694[0x14];                               // 0x0694
   };
 
-  static_assert(offsetof(Unit, mUnitVarDat) == 0x0288, "Unit::mUnitVarDat offset must be 0x0288");
-  static_assert(offsetof(Unit, GuardedByList) == 0x04F8, "Unit::GuardedByList offset must be 0x04F8");
-  static_assert(offsetof(Unit, mCreationTick) == 0x0528, "Unit::mCreationTick offset must be 0x0528");
-  static_assert(offsetof(Unit, mExtraStorage) == 0x052C, "Unit::mExtraStorage offset must be 0x052C");
-  static_assert(offsetof(Unit, PriorityBoost) == 0x0530, "Unit::PriorityBoost offset must be 0x0530");
-  static_assert(offsetof(Unit, mConsumptionData) == 0x0534, "Unit::mConsumptionData offset must be 0x0534");
-  static_assert(offsetof(Unit, mDebugAIStates) == 0x057D, "Unit::mDebugAIStates offset must be 0x057D");
-  static_assert(offsetof(Unit, mReservedOgridRect) == 0x05A8, "Unit::mReservedOgridRect offset must be 0x05A8");
-  static_assert(offsetof(Unit, ArmorMultipliers) == 0x0568, "Unit::ArmorMultipliers offset must be 0x0568");
-  static_assert(sizeof(fa::map<fa::string, float>) == 0x0C, "Unit::ArmorMultipliers (fa::map) size must be 0x0C");
-  static_assert(offsetof(Unit, TransportLoadFactor) == 0x0564, "Unit::TransportLoadFactor offset must be 0x0564");
-  static_assert(offsetof(Unit, mEconomyEventListHead) == 0x0574, "Unit::mEconomyEventListHead offset must be 0x0574");
-  static_assert(offsetof(Unit, mReconBlips) == 0x0670, "Unit::mReconBlips offset must be 0x0670");
-  static_assert(offsetof(Unit, GuardFormation) == 0x0520, "Unit::GuardFormation offset must be 0x0520");
-  static_assert(offsetof(Unit, UnitMotion) == 0x04B0, "Unit::UnitMotion offset must be 0x04B0");
-  static_assert(offsetof(Unit, NeedSyncGameData) == 0x068E, "Unit::NeedSyncGameData offset must be 0x068E");
-  static_assert(offsetof(Unit, CaptorCount) == 0x0690, "Unit::CaptorCount offset must be 0x0690");
-  static_assert(sizeof(Unit) == 0x6A8, "Unit size must be 0x6A8");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, mUnitVarDat) == 0x0288, "Unit::mUnitVarDat offset must be 0x0288");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, GuardedByList) == 0x04F8, "Unit::GuardedByList offset must be 0x04F8");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, mCreationTick) == 0x0528, "Unit::mCreationTick offset must be 0x0528");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, mExtraStorage) == 0x052C, "Unit::mExtraStorage offset must be 0x052C");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, PriorityBoost) == 0x0530, "Unit::PriorityBoost offset must be 0x0530");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, mConsumptionData) == 0x0534, "Unit::mConsumptionData offset must be 0x0534");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, mDebugAIStates) == 0x057D, "Unit::mDebugAIStates offset must be 0x057D");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, mReservedOgridRect) == 0x05A8, "Unit::mReservedOgridRect offset must be 0x05A8");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, ArmorMultipliers) == 0x0568, "Unit::ArmorMultipliers offset must be 0x0568");
+  FAF_LAYOUT_ASSERT(sizeof(fa::map<fa::string, float>) == 0x0C, "Unit::ArmorMultipliers (fa::map) size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, TransportLoadFactor) == 0x0564, "Unit::TransportLoadFactor offset must be 0x0564");
+  FAF_LAYOUT_ASSERT(
+    offsetof(Unit, mEconomyEventListHead) == 0x0574,
+    "Unit::mEconomyEventListHead offset must be 0x0574"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(Unit, mReconBlips) == 0x0670, "Unit::mReconBlips offset must be 0x0670");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, GuardFormation) == 0x0520, "Unit::GuardFormation offset must be 0x0520");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, UnitMotion) == 0x04B0, "Unit::UnitMotion offset must be 0x04B0");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, NeedSyncGameData) == 0x068E, "Unit::NeedSyncGameData offset must be 0x068E");
+  FAF_LAYOUT_ASSERT(offsetof(Unit, CaptorCount) == 0x0690, "Unit::CaptorCount offset must be 0x0690");
+  FAF_LAYOUT_ASSERT(sizeof(Unit) == 0x6A8, "Unit size must be 0x6A8");
 
   /**
    * VFTABLE: 0x00E1F4CC
@@ -4787,6 +4796,6 @@ namespace moho
     static CScrLuaMetatableFactory sInstance;
   };
 
-  static_assert(sizeof(CScrLuaMetatableFactory<Unit>) == 0x08, "CScrLuaMetatableFactory<Unit> size must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CScrLuaMetatableFactory<Unit>) == 0x08, "CScrLuaMetatableFactory<Unit> size must be 0x08");
 
 } // namespace moho

@@ -59,7 +59,7 @@ namespace moho
       float v;
     };
 
-    static_assert(sizeof(HighFidelityWaterVertex) == 0x14, "HighFidelityWaterVertex size must be 0x14");
+    FAF_LAYOUT_ASSERT(sizeof(HighFidelityWaterVertex) == 0x14, "HighFidelityWaterVertex size must be 0x14");
 
     struct WaterExtents2D
     {

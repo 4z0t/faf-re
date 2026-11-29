@@ -210,11 +210,17 @@ namespace
      */
     bool Load(gpg::StrArg soundBankPath);
   };
-  static_assert(offsetof(AudioSoundBankLoader, mBuffer) == 0x00, "AudioSoundBankLoader::mBuffer offset must be 0x00");
-  static_assert(offsetof(AudioSoundBankLoader, mBank) == 0x10, "AudioSoundBankLoader::mBank offset must be 0x10");
-  static_assert(offsetof(AudioSoundBankLoader, mName) == 0x14, "AudioSoundBankLoader::mName offset must be 0x14");
-  static_assert(offsetof(AudioSoundBankLoader, mEngine) == 0x30, "AudioSoundBankLoader::mEngine offset must be 0x30");
-  static_assert(sizeof(AudioSoundBankLoader) == 0x34, "AudioSoundBankLoader size must be 0x34");
+  FAF_LAYOUT_ASSERT(
+    offsetof(AudioSoundBankLoader, mBuffer) == 0x00,
+    "AudioSoundBankLoader::mBuffer offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(AudioSoundBankLoader, mBank) == 0x10, "AudioSoundBankLoader::mBank offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(AudioSoundBankLoader, mName) == 0x14, "AudioSoundBankLoader::mName offset must be 0x14");
+  FAF_LAYOUT_ASSERT(
+    offsetof(AudioSoundBankLoader, mEngine) == 0x30,
+    "AudioSoundBankLoader::mEngine offset must be 0x30"
+  );
+  FAF_LAYOUT_ASSERT(sizeof(AudioSoundBankLoader) == 0x34, "AudioSoundBankLoader size must be 0x34");
 
   class AudioStreamingWaveBankLoader;
   class AudioInMemoryWaveBankLoader;
@@ -249,16 +255,19 @@ namespace
   // `RWaveBankResStreaming::LoadBank` reads the same engine lane at
   // `[esi+0x24]` (0x004DAE96) - which is where a 0x1C-byte `fa::string`
   // starting at +0x08 ends.
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioWaveBankLoaderBase, mWaveBank) == 0x04,
     "AudioWaveBankLoaderBase::mWaveBank offset must be 0x04"
   );
-  static_assert(offsetof(AudioWaveBankLoaderBase, mName) == 0x08, "AudioWaveBankLoaderBase::mName offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(AudioWaveBankLoaderBase, mName) == 0x08,
+    "AudioWaveBankLoaderBase::mName offset must be 0x08"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioWaveBankLoaderBase, mEngine) == 0x24,
     "AudioWaveBankLoaderBase::mEngine offset must be 0x24"
   );
-  static_assert(sizeof(AudioWaveBankLoaderBase) == 0x28, "AudioWaveBankLoaderBase size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(AudioWaveBankLoaderBase) == 0x28, "AudioWaveBankLoaderBase size must be 0x28");
 
   class AudioStreamingWaveBankLoader final : public AudioWaveBankLoaderBase
   {
@@ -287,7 +296,7 @@ namespace
     HANDLE mFileHandle; // +0x28
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioStreamingWaveBankLoader, mFileHandle) == 0x28,
     "AudioStreamingWaveBankLoader::mFileHandle offset must be 0x28"
   );
@@ -318,7 +327,7 @@ namespace
     gpg::MemBuffer<const char> mMappedBuffer; // +0x28
   };
 
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(AudioInMemoryWaveBankLoader, mMappedBuffer) == 0x28,
     "AudioInMemoryWaveBankLoader::mMappedBuffer offset must be 0x28"
   );
@@ -328,7 +337,7 @@ namespace
     offsetof(AudioStreamingWaveBankCreateParams, packetSize) == sizeof(HANDLE) + 8,
     "XACT streaming packet size offset mismatch"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(AudioStreamingWaveBankCreateParams) == (sizeof(void*) == 4 ? 0x10 : 0x18),
     "XACT streaming parameter size mismatch"
   );
@@ -1227,15 +1236,15 @@ namespace moho
   /// startup on "Run-Time Check Failure #2 - Stack around the variable
   /// 'finalMixFormat' was corrupted". The asserts below are kept because that
   /// is the failure they catch.
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WAVEFORMATEXTENSIBLE, dwChannelMask) == 0x14,
     "WAVEFORMATEXTENSIBLE::dwChannelMask offset must be 0x14"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(WAVEFORMATEXTENSIBLE, SubFormat) == 0x18,
     "WAVEFORMATEXTENSIBLE::SubFormat offset must be 0x18"
   );
-  static_assert(sizeof(WAVEFORMATEXTENSIBLE) == 0x28, "WAVEFORMATEXTENSIBLE size must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(WAVEFORMATEXTENSIBLE) == 0x28, "WAVEFORMATEXTENSIBLE size must be 0x28");
 
   /**
    * Engine addition (issue #488): 3D sound as the original game played it, on the X3DAudio this

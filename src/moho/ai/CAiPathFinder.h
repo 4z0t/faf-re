@@ -20,7 +20,7 @@ namespace moho
 
   using SRectList = fa::list<gpg::Rect2i>;
 
-  static_assert(sizeof(SRectList) == 0x0C, "SRectList size must be 0x0C");
+  FAF_LAYOUT_ASSERT(sizeof(SRectList) == 0x0C, "SRectList size must be 0x0C");
 
   /**
    * Runtime path-grid cell payload used by land path callbacks.
@@ -340,41 +340,47 @@ namespace moho
     std::uint32_t mMaxFootprintSpan;    // +0x78
   };
 
-  static_assert(sizeof(HPathCell) == 0x04, "HPathCell size must be 0x04");
-  static_assert(sizeof(CAiPathFinder) == 0x7C, "CAiPathFinder size must be 0x7C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(HPathCell) == 0x04, "HPathCell size must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(CAiPathFinder) == 0x7C, "CAiPathFinder size must be 0x7C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mGoalBoundaryFits) == 0x14,
     "CAiPathFinder::mGoalBoundaryFits offset must be 0x14"
   );
-  static_assert(offsetof(CAiPathFinder, mUnit) == 0x18, "CAiPathFinder::mUnit offset must be 0x18");
-  static_assert(offsetof(CAiPathFinder, mFootprint) == 0x1C, "CAiPathFinder::mFootprint offset must be 0x1C");
-  static_assert(offsetof(CAiPathFinder, mAltFootprint) == 0x20, "CAiPathFinder::mAltFootprint offset must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mUnit) == 0x18, "CAiPathFinder::mUnit offset must be 0x18");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mFootprint) == 0x1C, "CAiPathFinder::mFootprint offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mAltFootprint) == 0x20, "CAiPathFinder::mAltFootprint offset must be 0x20");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mPathLayerSelector) == 0x24,
     "CAiPathFinder::mPathLayerSelector offset must be 0x24"
   );
-  static_assert(offsetof(CAiPathFinder, mSim) == 0x28, "CAiPathFinder::mSim offset must be 0x28");
-  static_assert(offsetof(CAiPathFinder, mPathQueueProxy) == 0x2C, "CAiPathFinder::mPathQueueProxy offset must be 0x2C");
-  static_assert(offsetof(CAiPathFinder, mOGrid) == 0x30, "CAiPathFinder::mOGrid offset must be 0x30");
-  static_assert(offsetof(CAiPathFinder, mAnchorCell) == 0x34, "CAiPathFinder::mAnchorCell offset must be 0x34");
-  static_assert(offsetof(CAiPathFinder, mResultCell) == 0x38, "CAiPathFinder::mResultCell offset must be 0x38");
-  static_assert(offsetof(CAiPathFinder, mGoal) == 0x3C, "CAiPathFinder::mGoal offset must be 0x3C");
-  static_assert(offsetof(CAiPathFinder, mSearchType) == 0x60, "CAiPathFinder::mSearchType offset must be 0x60");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mSim) == 0x28, "CAiPathFinder::mSim offset must be 0x28");
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathFinder, mPathQueueProxy) == 0x2C,
+    "CAiPathFinder::mPathQueueProxy offset must be 0x2C"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mOGrid) == 0x30, "CAiPathFinder::mOGrid offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mAnchorCell) == 0x34, "CAiPathFinder::mAnchorCell offset must be 0x34");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mResultCell) == 0x38, "CAiPathFinder::mResultCell offset must be 0x38");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mGoal) == 0x3C, "CAiPathFinder::mGoal offset must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mSearchType) == 0x60, "CAiPathFinder::mSearchType offset must be 0x60");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mHasOccupancyMask) == 0x64,
     "CAiPathFinder::mHasOccupancyMask offset must be 0x64"
   );
-  static_assert(offsetof(CAiPathFinder, mHasPathResult) == 0x65, "CAiPathFinder::mHasPathResult offset must be 0x65");
-  static_assert(
+  FAF_LAYOUT_ASSERT(
+    offsetof(CAiPathFinder, mHasPathResult) == 0x65,
+    "CAiPathFinder::mHasPathResult offset must be 0x65"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mRecentSearchRects) == 0x68,
     "CAiPathFinder::mRecentSearchRects offset must be 0x68"
   );
-  static_assert(offsetof(CAiPathFinder, mUseWholeMap) == 0x74, "CAiPathFinder::mUseWholeMap offset must be 0x74");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAiPathFinder, mUseWholeMap) == 0x74, "CAiPathFinder::mUseWholeMap offset must be 0x74");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mInsidePlayableRect) == 0x75,
     "CAiPathFinder::mInsidePlayableRect offset must be 0x75"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CAiPathFinder, mMaxFootprintSpan) == 0x78,
     "CAiPathFinder::mMaxFootprintSpan offset must be 0x78"
   );

@@ -66,7 +66,7 @@ namespace
     float inverseResistanceSq = 0.0f; // +0x58
   };
 
-  static_assert(sizeof(SParticleInstance) == 0x5C, "SParticleInstance size must be 0x5C");
+  FAF_LAYOUT_ASSERT(sizeof(SParticleInstance) == 0x5C, "SParticleInstance size must be 0x5C");
 
   /**
    * Address: 0x00496710 (FUN_00496710, sub_496710)
@@ -190,7 +190,7 @@ namespace
     float emitterAge = 0.0f;      // +0x30  SWorldTrail::mEmitterAge
   };
 
-  static_assert(sizeof(STrailVertex) == 0x34, "STrailVertex size must be 0x34");
+  FAF_LAYOUT_ASSERT(sizeof(STrailVertex) == 0x34, "STrailVertex size must be 0x34");
 
   /// Vertices emitted per trail segment: two ribbon ends, two sides each.
   inline constexpr std::size_t kTrailSegmentVertexCount = 4U;

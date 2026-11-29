@@ -56,16 +56,16 @@ namespace
     std::uint8_t visitFlags = 0; // +0x0C
     std::uint8_t packedCell = 0; // +0x0D
   };
-  static_assert(sizeof(PathSearchFrontierNode) == 0x10, "PathSearchFrontierNode size must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(PathSearchFrontierNode) == 0x10, "PathSearchFrontierNode size must be 0x10");
+  FAF_LAYOUT_ASSERT(
     offsetof(PathSearchFrontierNode, pathCost) == 0x08,
     "PathSearchFrontierNode::pathCost offset must be 0x08"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PathSearchFrontierNode, visitFlags) == 0x0C,
     "PathSearchFrontierNode::visitFlags offset must be 0x0C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(PathSearchFrontierNode, packedCell) == 0x0D,
     "PathSearchFrontierNode::packedCell offset must be 0x0D"
   );
@@ -492,11 +492,11 @@ namespace
 
     Map mVec;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(ClusterInternalCache<gpg::HaStar::OccupationData>) == 0x2C,
     "ClusterInternalCache<OccupationData> size must be 0x2C"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(ClusterInternalCache<gpg::HaStar::SubclusterData>) == 0x2C,
     "ClusterInternalCache<SubclusterData> size must be 0x2C"
   );
@@ -574,8 +574,8 @@ namespace gpg::HaStar
     ClusterInternalCache<gpg::HaStar::OccupationData> mOccupationData; // +0x00
     ClusterInternalCache<gpg::HaStar::SubclusterData> mSubclusterData; // +0x2C
   };
-  static_assert(sizeof(ClusterCacheImpl) == 0x58, "ClusterCacheImpl size must be 0x58");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(ClusterCacheImpl) == 0x58, "ClusterCacheImpl size must be 0x58");
+  FAF_LAYOUT_ASSERT(
     offsetof(ClusterCacheImpl, mSubclusterData) == 0x2C,
     "ClusterCacheImpl::mSubclusterData offset must be 0x2C"
   );
@@ -1107,7 +1107,7 @@ namespace gpg::HaStar
       Cluster::Node mNode;  // +0x04
       std::uint8_t mPad[2]; // +0x06
     };
-    static_assert(sizeof(SubclusterCell) == 0x08, "SubclusterCell size must be 0x08");
+    FAF_LAYOUT_ASSERT(sizeof(SubclusterCell) == 0x08, "SubclusterCell size must be 0x08");
 
     [[nodiscard]] std::uint16_t PackedSubclusterNodeKey(
       const Cluster::Node& node
@@ -1148,7 +1148,7 @@ namespace gpg::HaStar
       std::uint8_t mPad[2]; // +0x06
       float mEdgeCost;      // +0x08
     };
-    static_assert(sizeof(SubclusterNeighbour) == 0x0C, "SubclusterNeighbour size must be 0x0C");
+    FAF_LAYOUT_ASSERT(sizeof(SubclusterNeighbour) == 0x0C, "SubclusterNeighbour size must be 0x0C");
 
     /**
      * The Dijkstra the subcluster merge runs from each boundary node over the

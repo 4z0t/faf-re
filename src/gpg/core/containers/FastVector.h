@@ -1518,7 +1518,7 @@ namespace gpg::core
     }
   };
 
-  static_assert(sizeof(FastVectorInline<int>) == 0x10, "FastVectorInline<T> must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(FastVectorInline<int>) == 0x10, "FastVectorInline<T> must be 0x10");
 
   /**
    * Small-buffer optimized vector: `FastVectorInline<T>`'s head plus the
@@ -3866,13 +3866,13 @@ namespace gpg::core
     }
   } // namespace legacy
 
-  static_assert(sizeof(FastVector<int>) == 0x0C, "FastVector<int> must be 0x0C (start/end/cap)");
-  static_assert(sizeof(FastVectorN<int, 4>) == 0x20, "FastVectorN<int,4> must be 0x20");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(FastVector<int>) == 0x0C, "FastVector<int> must be 0x0C (start/end/cap)");
+  FAF_LAYOUT_ASSERT(sizeof(FastVectorN<int, 4>) == 0x20, "FastVectorN<int,4> must be 0x20");
+  FAF_LAYOUT_ASSERT(
     sizeof(FastVectorN<std::uint32_t, 4>) == 0x20,
     "FastVectorN<uint,4> must be 0x20 (start/end/cap/originalVec + 4 inline uints; FUN_006E5720 ctor lane)"
   );
-  static_assert(sizeof(FastVectorN<char, 64>) == 0x50, "FastVectorN<char,64> must be 0x50");
+  FAF_LAYOUT_ASSERT(sizeof(FastVectorN<char, 64>) == 0x50, "FastVectorN<char,64> must be 0x50");
 
 } // namespace gpg::core
 

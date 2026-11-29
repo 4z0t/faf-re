@@ -161,5 +161,5 @@ namespace gpg::gal
     virtual bool GetAnnotationString(fa::string* outValue, const fa::string& annotationName) = 0;
   };
 
-  static_assert(sizeof(EffectVariable) == 0x4, "gpg::gal::EffectVariable size must be 0x4");
+  FAF_LAYOUT_ASSERT(sizeof(EffectVariable) == 0x4, "gpg::gal::EffectVariable size must be 0x4");
 } // namespace gpg::gal
