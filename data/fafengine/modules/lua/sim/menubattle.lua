@@ -4,6 +4,10 @@
 -- units of two armies meet) goes after them (Sync.FafreBattleFocus), and an army that has lost everything gets its
 -- commander back at its start, so the fight goes on for as long as the launcher shows. A human army, if a launch
 -- gives one, is emptied once its commander has warped in.
+--
+-- The launcher's Units page can ask to see a unit (the sim callback FafreBattleShowcase {bp=}): the answer
+-- (Sync.FafreBattleShowcase) is a live one of that kind, the one in a fight first; with none on the map, one is brought
+-- in for an army of its faction, a little out from that army's start (a ship on the nearest water), and fights on.
 
 local ScenarioUtils = import('/lua/sim/scenarioutilities.lua')
 
@@ -74,6 +78,123 @@ local function Respawn(brain, index)
     end
 end
 
+-- The Units page's showcase: how many units were brought in (at most kShowcaseLimit in a battle).
+local kShowcaseLimit = 40
+local kFactionIndex = { uef = 1, aeon = 2, cybran = 3, seraphim = 4, nomads = 5 }
+local broughtCount = 0
+local mapSize = { 512, 512 }
+
+local function UnitIdOf(unit)
+    local bp = unit:GetBlueprint()
+    return bp and bp.BlueprintId and string.lower(bp.BlueprintId) or ''
+end
+
+--- A live unit of blueprint `id`: one in a fight (hurt) first.
+local function LiveOne(id)
+    local best = nil
+    for _, unit in (GetUnitsInRect(Rect(0, 0, mapSize[1], mapSize[2])) or {}) do
+        if not unit.Dead and not unit:IsBeingBuilt() and UnitIdOf(unit) == id then
+            if unit:GetHealth() < unit:GetMaxHealth() then
+                return unit
+            end
+            best = best or unit
+        end
+    end
+    return best
+end
+
+--- Where a unit of `bp` comes in for an army starting at `start`: out from the start towards the map's middle (land
+--- and air 30, structures 45), or for a ship the nearest water deep enough around the start, in rings out to 320 (none:
+--- nil).
+local function PlaceFor(bp, start)
+    local cx, cz = mapSize[1] / 2, mapSize[2] / 2
+    local dx, dz = cx - start[1], cz - start[3]
+    local length = math.sqrt(dx * dx + dz * dz)
+    if length < 1 then
+        dx, dz, length = 1, 0, 1
+    end
+    dx, dz = dx / length, dz / length
+    local naval = bp.Physics and (bp.Physics.MotionType == 'RULEUMT_Water' or bp.Physics.MotionType == 'RULEUMT_SurfacingSub')
+    if naval then
+        for radius = 16, 320, 12 do
+            local points = math.max(12, math.floor(radius / 4))
+            for i = 0, points - 1 do
+                local angle = i / points * 6.2832
+                local x, z = start[1] + math.cos(angle) * radius, start[3] + math.sin(angle) * radius
+                if x > 8 and z > 8 and x < mapSize[1] - 8 and z < mapSize[2] - 8 and
+                    GetSurfaceHeight(x, z) > GetTerrainHeight(x, z) + 3 then
+                    return x, GetSurfaceHeight(x, z), z
+                end
+            end
+        end
+        return nil
+    end
+    local structure = bp.CategoriesHash and bp.CategoriesHash.STRUCTURE
+    local out = structure and 45 or 30
+    local x, z = start[1] + dx * out, start[3] + dz * out
+    return x, GetTerrainHeight(x, z), z
+end
+
+--- Brings a unit of `id` into the battle for an army of its faction (any army when none is); nil, why on failure.
+local function BringIn(id, bp)
+    if broughtCount >= kShowcaseLimit then
+        return nil, 'enough units were brought in already'
+    end
+    local faction = kFactionIndex[string.lower(bp.General and bp.General.FactionName or '')]
+    local chosen = nil
+    for index, brain in ArmyBrains do
+        if not Watcher(brain) and not ArmyIsCivilian(index) and not brain:IsDefeated() then
+            if brain:GetFactionIndex() == faction then
+                chosen = chosen and chosen.faction and chosen or { index = index, brain = brain, faction = true }
+            elseif not chosen then
+                chosen = { index = index, brain = brain }
+            end
+        end
+    end
+    if not chosen then
+        return nil, 'no army'
+    end
+    local marker = ScenarioUtils.GetMarker(chosen.brain.Name)
+    if not marker or not marker.position then
+        return nil, 'no start position'
+    end
+    local x, y, z = PlaceFor(bp, marker.position)
+    if not x then
+        return nil, 'no water near its base'
+    end
+    local unit = CreateUnitHPR(id, chosen.index, x, y, z, 0, 0, 0)
+    if not unit then
+        return nil, 'it could not be made'
+    end
+    broughtCount = broughtCount + 1
+    LOG(string.format('MENU BATTLE: showcase: %s brought in for %s at %.0f, %.0f', id, tostring(chosen.brain.Name), x, z))
+    return unit
+end
+
+--- The sim callback FafreBattleShowcase {bp=} (the SimCallbacks.lua hook): answers with a unit of that blueprint.
+function Showcase(data)
+    local id = type(data) == 'table' and type(data.bp) == 'string' and string.lower(data.bp) or ''
+    local bp = id ~= '' and __blueprints[id]
+    if not bp then
+        Sync.FafreBattleShowcase = { bp = id, none = 'not in this game' }
+        return
+    end
+    local unit = LiveOne(id)
+    local how = 'live'
+    local why = nil
+    if not unit then
+        unit, why = BringIn(id, bp)
+        how = 'brought'
+    end
+    if not unit then
+        Sync.FafreBattleShowcase = { bp = id, none = why or 'none' }
+        return
+    end
+    local position = unit:GetPosition()
+    Sync.FafreBattleShowcase = { bp = id, id = unit:GetEntityId(), how = how, army = unit:GetArmy(),
+        x = position[1], y = position[2], z = position[3] }
+end
+
 local function Spawns()
     local list = {}
     for index, brain in ArmyBrains do
@@ -90,6 +211,7 @@ end
 
 function Run(options)
     local size = ScenarioInfo.size or { 512, 512 }
+    mapSize = size
     SetFocusArmy(-1)
     Sync.FafreBattleSpawns = Spawns()
     WaitTicks(2)

@@ -189,6 +189,19 @@ function Build(launcher, page)
     view.what.Left:Set(view.name.Left)
     view.what.Right:Set(view.role.Right)
     view.what.Top:Set(function() return view.role.Bottom() + Scale(6) end)
+    -- Over the background battle: the unit in 3D, live in the battle with the camera on it (launcher:WatchUnit).
+    view.view3d = Theme.Button(detail, 'View in 3D', function()
+        local unit = view.chosen
+        if unit and not launcher:WatchUnit(unit.id, unit.name) then
+            LOG('LAUNCHER: units: no battle to show ' .. unit.id .. ' in')
+        end
+    end, 'secondary', { icon = 'units', height = 30 })
+    view.view3d.Right:Set(function() return detail.Right() - Scale(x) end)
+    view.view3d.Top:Set(function() return detail.Top() + Scale(22) end)
+    -- The role and kind lines end before the button (a launcher over the battle; it is built again without one).
+    if launcher.battle then
+        view.role.Right:Set(function() return view.view3d.Left() - Scale(12) end)
+    end
 
     view.stats = {}
     local labels = { 'Health', 'Shield', 'Vision', 'Speed', 'Mass', 'Energy', 'Build time', 'Damage / s' }
@@ -520,6 +533,8 @@ function Build(launcher, page)
             self.weapons:SetItems(weapons)
         end
         Theme.SetVisible(self.noWeapons, unit ~= nil and table.getn(weapons) == 0)
+        Theme.SetVisible(self.view3d, unit ~= nil and launcher.battle and
+            import('/fafengine/modules/lua/ui/launcher/battle.lua').InBattle() and true or false)
         Theme.SetVisible(self.footnote, facts ~= nil and facts.uncounted)
     end
 

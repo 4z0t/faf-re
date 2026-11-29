@@ -1,6 +1,7 @@
 -- The launcher's News page: FAF's news posts (its website's posts, FafLibrary_News) as cards with their pictures, by
--- category (tournaments, game updates, casts), the chosen post read in full on the right, and FAF's links (website,
--- forum, wiki, Discord, unit database, rules, support) under the cards. The links are the FAF client's own.
+-- category (tournaments, game updates, community; each tab loads its own categories from the website), the chosen
+-- post read in full on the right, and FAF's links (website, forum, wiki, Discord, unit database, rules, support) under
+-- the cards. The links are the FAF client's own.
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
@@ -11,16 +12,22 @@ local C = Theme.Colors
 local Scale = Theme.Scale
 
 local kRowHeight = 112
-local kTabs = { { 'all', 'All' }, { 'tournament', 'Tournaments' }, { 'updates', 'Game updates' }, { 'casts', 'Casts' } }
--- FAF's post categories (lower case) by tab; the FAF client's own list.
+local kTabs = { { 'all', 'All' }, { 'tournament', 'Tournaments' }, { 'updates', 'Game updates' },
+    { 'community', 'Community' } }
+-- FAF's post categories (lower case) by tab: the website's own (Game Development, Community Content, ...), and the
+-- older names the FAF client still lists. A tab loads its posts from the website by these categories, so the posts of
+-- a tab show however far back they are among all posts (FAF's last game update post is years behind its tournaments).
 local kTabOfCategory = {
-    ['tournament'] = 'tournament',
+    ['tournament'] = 'tournament', ['clienttournamentevents'] = 'tournament',
+    ['game development'] = 'updates', ['client development'] = 'updates', ['newshub balance'] = 'updates',
     ['fa update'] = 'updates', ['balance'] = 'updates', ['lobby update'] = 'updates', ['server update'] = 'updates',
     ['development update'] = 'updates', ['featured mods'] = 'updates', ['ladder'] = 'updates', ['website'] = 'updates',
-    ['cast'] = 'casts', ['podcast'] = 'casts',
+    ['community content'] = 'community', ['community'] = 'community', ['cast'] = 'community',
+    ['podcast'] = 'community',
 }
 -- Categories that say where a post shows, not what it is about.
-local kHiddenCategories = { newshub = true, advertisement = true, uncategorized = true }
+local kHiddenCategories = { newshub = true, ['newshub archive'] = true, advertisement = true, uncategorized = true,
+    banners = true, newsticker = true, ['website flash message'] = true }
 -- FAF's sites, the Links page's list (linkspage.lua), less the two video channels.
 local kLinks = {}
 for _, link in import('/fafengine/modules/lua/ui/launcher/linkspage.lua').Links() do
@@ -163,15 +170,33 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 
 function Build(launcher, page)
-    local view = { tab = 'all', posts = nil, pageNumber = 0, more = true, rows = {}, top = 0, jobs = {}, thumbJobs = {} }
+    -- One feed per tab: its posts as loaded so far (nil before the first page), the last page and whether FAF has more.
+    local view = { tab = 'all', feeds = {}, rows = {}, top = 0, jobs = {}, thumbJobs = {} }
     launcher.newsView = view
+    function view:Feed(tab)
+        tab = tab or self.tab
+        if not self.feeds[tab] then
+            self.feeds[tab] = { tab = tab, posts = nil, pageNumber = 0, more = true }
+        end
+        return self.feeds[tab]
+    end
 
     local title = Theme.Title(page, 'News', 24)
     LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
+    --- Shows a tab: its feed, loaded on first sight, and its first post read.
+    function view:PickTab(key)
+        self.tab = key
+        self.top = 0
+        local feed = self:Feed()
+        if not feed.posts then
+            self:Load() -- its first post is read once it is in
+        elseif feed.posts[1] and self.chosenTab ~= key then
+            self:Choose(feed.posts[1])
+        end
+        self:Paint()
+    end
     view.tabs = Widgets.Tabs(page, kTabs, function(key)
-        view.tab = key
-        view.top = 0
-        view:Paint()
+        view:PickTab(key)
     end)
     view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
     LayoutHelpers.AtTopIn(view.tabs, page, 0)
@@ -367,52 +392,99 @@ function Build(launcher, page)
         return path
     end
 
+    --- The website's categories by tab (ids and how many posts each has), asked for once, before a tab's first page.
+    function view:LoadCategories()
+        if self.categories or self.jobs.categories then
+            return
+        end
+        local id = FafLibrary_News({ list = 'categories' })
+        if not id then
+            self.categories = { failed = true }
+            return
+        end
+        self.jobs.categories = { id = id, done = function(data)
+            local categories = {}
+            local seen = 0
+            for _, raw in (data or {}) do
+                local key = type(raw) == 'table' and raw.name and string.lower(Decode(raw.name)) or ''
+                local tab = kTabOfCategory[key]
+                seen = seen + 1
+                if tab and raw.id then
+                    categories[tab] = categories[tab] or { ids = {}, count = 0 }
+                    table.insert(categories[tab].ids, tostring(math.floor(raw.id)))
+                    categories[tab].count = categories[tab].count + (tonumber(raw.count) or 0)
+                end
+            end
+            view.categories = categories
+            LOG('LAUNCHER: news: ' .. seen .. ' categories')
+            if view.tab ~= 'all' and not view:Feed().posts then
+                view:Load()
+            end
+        end, failed = function()
+            view.categories = { failed = true }
+            view:Feed().posts = view:Feed().posts or {}
+            view:Feed().more = false
+        end }
+    end
+
+    --- The tab's next page: every post for All, the tab's categories for the others.
     function view:Load()
         if not rawget(_G, 'FafLibrary_News') then
             self.failure = 'This build has no access to FAF\'s news.'
             return
         end
-        if self.jobs.page or not self.more then
+        local feed = self:Feed()
+        if self.jobs[feed.tab] or not feed.more then
             return
         end
-        local number = self.pageNumber + 1
-        local id, why = FafLibrary_News({ page = number })
+        local query = { page = feed.pageNumber + 1 }
+        if feed.tab ~= 'all' then
+            if not self.categories then
+                self:LoadCategories() -- loads this page once they are in
+                return
+            end
+            local mine = self.categories[feed.tab]
+            if not mine then
+                feed.posts = feed.posts or {}
+                feed.more = false -- the website has no category for this tab
+                return
+            end
+            query.categories = table.concat(mine.ids, ',')
+        end
+        local number = query.page
+        local id, why = FafLibrary_News(query)
         if not id then
             self.failure = tostring(why)
             return
         end
-        self.jobs.page = { id = id, done = function(data)
-            view.pageNumber = number
-            view.posts = view.posts or {}
+        self.jobs[feed.tab] = { id = id, done = function(data)
+            feed.pageNumber = number
+            feed.posts = feed.posts or {}
             local count = 0
             for _, raw in (data or {}) do
                 if type(raw) == 'table' and raw.id then
-                    table.insert(view.posts, Post(raw))
+                    table.insert(feed.posts, Post(raw))
                     count = count + 1
                 end
             end
-            view.more = count >= 12
-            if not view.chosen and view.posts[1] then
-                view:Choose(view.posts[1])
+            feed.more = count >= 12
+            if view.tab == feed.tab and feed.posts[1] and not (view.chosen and view.chosenTab == feed.tab) then
+                view:Choose(feed.posts[1])
             end
-            LOG('LAUNCHER: news: page ' .. number .. ', ' .. count .. ' posts')
+            LOG('LAUNCHER: news: ' .. feed.tab .. ' page ' .. number .. ', ' .. count .. ' posts')
         end }
     end
 
     function view:Choose(post)
         self.chosen = post
+        self.chosenTab = self.tab
         self.document:SetBlocks(Blocks(post.html))
         self:Paint()
     end
 
+    --- The tab's posts: its own feed (the website filtered them by category).
     function view:Shown()
-        local shown = {}
-        for _, post in (self.posts or {}) do
-            if self.tab == 'all' or post.tabs[self.tab] then
-                table.insert(shown, post)
-            end
-        end
-        return shown
+        return self:Feed().posts or {}
     end
 
     function view:Scroll(by)
@@ -421,18 +493,26 @@ function Build(launcher, page)
     end
 
     function view:Poll()
+        -- The callbacks run after the walk: one may start the next job (a tab's page once the categories are in).
+        local ended = {}
         for key, job in self.jobs do
             local state = FafLibrary_Job(job.id)
             if not state or state.state ~= 'working' then
                 self.jobs[key] = nil
-                if state and state.state == 'done' then
-                    local ok, err = pcall(job.done, state.data or {})
-                    if not ok then
-                        WARN('LAUNCHER: news: reading ' .. key .. ' failed: ' .. tostring(err))
-                    end
-                else
-                    self.failure = (state and state.message ~= '' and state.message) or 'FAF\'s website didn\'t answer.'
+                table.insert(ended, { key = key, job = job, state = state })
+            end
+        end
+        for _, entry in ended do
+            local key, job, state = entry.key, entry.job, entry.state
+            if state and state.state == 'done' then
+                local ok, err = pcall(job.done, state.data or {})
+                if not ok then
+                    WARN('LAUNCHER: news: reading ' .. key .. ' failed: ' .. tostring(err))
                 end
+            elseif job.failed then
+                job.failed()
+            else
+                self.failure = (state and state.message ~= '' and state.message) or 'FAF\'s website didn\'t answer.'
             end
         end
         for job in self.thumbJobs do
@@ -449,23 +529,25 @@ function Build(launcher, page)
     end
 
     function view:Paint()
+        -- A tab's count is how many posts the website has in its categories.
         local counts = {}
-        for _, post in (self.posts or {}) do
-            counts.all = (counts.all or 0) + 1
-            for tab in post.tabs do
-                counts[tab] = (counts[tab] or 0) + 1
+        for tab, category in (self.categories or {}) do
+            if type(category) == 'table' and category.count and category.count > 0 then
+                counts[tab] = category.count
             end
         end
         self.tabs:Set(self.tab, counts)
-        Theme.SetVisible(self.loader, self.posts == nil and not self.failure)
+        local feed = self:Feed()
+        Theme.SetVisible(self.loader, feed.posts == nil and not self.failure)
         local shown = self:Shown()
         local note = ''
-        if self.failure and not self.posts then
+        if self.failure and not feed.posts then
             note = 'The news didn\'t load: ' .. self.failure
-        elseif self.posts and table.getn(shown) == 0 then
-            note = 'No posts of this kind among the ones loaded.'
+        elseif feed.posts and table.getn(shown) == 0 then
+            note = 'FAF\'s website has no posts of this kind.'
         end
         self.note:SetText(note, self.failure and C.bad or C.subtle)
+        self.noteText = note
 
         local rows = math.max(1, math.floor((self.area.Height() - Scale(44)) / Scale(kRowHeight)))
         self.top = math.max(0, math.min(self.top, table.getn(shown) - rows))
@@ -498,10 +580,15 @@ function Build(launcher, page)
             Theme.SetVisible(self.rows[i], false)
         end
         -- Load more under the last card, when the cards end on screen and FAF has more.
+        -- With no card, under the note, never over it.
         local last = math.min(rows, table.getn(shown) - self.top)
-        self.moreButton.Top:Set(function() return self.area.Top() + last * Scale(kRowHeight) + Scale(4) end)
-        Theme.SetVisible(self.moreButton, self.posts ~= nil and self.more and self.top + rows >= table.getn(shown))
-        self.moreButton:SetEnabled(self.jobs.page == nil)
+        if last > 0 then
+            self.moreButton.Top:Set(function() return self.area.Top() + last * Scale(kRowHeight) + Scale(4) end)
+        else
+            self.moreButton.Top:Set(function() return self.note.Bottom() + Scale(12) end)
+        end
+        Theme.SetVisible(self.moreButton, feed.posts ~= nil and feed.more and self.top + rows >= table.getn(shown))
+        self.moreButton:SetEnabled(self.jobs[feed.tab] == nil)
 
         local post = self.chosen
         local picture = post and Picture(post.large)
@@ -519,7 +606,7 @@ function Build(launcher, page)
     end
 
     function view:Refresh()
-        if not self.posts and not self.jobs.page and not self.failure then
+        if not self:Feed().posts and not self.jobs[self.tab] and not self.failure then
             self:Load()
         end
         self:Poll()

@@ -370,6 +370,7 @@ local function MakeTile(grid, launcher)
     frame.Bottom:Set(function() return tile.Bottom() - Scale(10) end)
     frame.Width:Set(function() return frame.Bottom() - frame.Top() end)
     MapPicture(frame)
+    tile.frame = frame
     local strip = Theme.Rect(frame, 'c0000000')
     strip.Left:Set(function() return frame.Left() + 1 end)
     strip.Right:Set(function() return frame.Right() - 1 end)
@@ -2770,8 +2771,21 @@ function Launcher:Busy()
         Widgets.OpenModals() > 0
 end
 
+--- A unit in 3D (the Units page): the launcher fades away as for Watch the battle and the battle's camera holds on a
+--- unit of blueprint `bp` there (battle.lua Capture), circling it; drag turns it, the wheel zooms, a click or Esc comes
+--- back. False when no battle runs.
+function Launcher:WatchUnit(bp, name)
+    local Battle = import('/fafengine/modules/lua/ui/launcher/battle.lua')
+    if not self.battle or self.watching or not Battle.Capture(bp, name) then
+        return false
+    end
+    self:WatchBattle(true, name)
+    return true
+end
+
 --- Over the battle: the launcher fades to almost nothing so the battle shows; a click anywhere or Esc brings it back.
-function Launcher:WatchBattle(on)
+--- With `unit` (a unit's name, WatchUnit), the camera holds on that unit and the mouse turns and zooms it.
+function Launcher:WatchBattle(on, unit)
     if on == nil then
         on = not self.watching
     end
@@ -2792,16 +2806,77 @@ function Launcher:WatchBattle(on)
         LayoutHelpers.FillParent(back, root)
         Theme.SizeFromEdges(back)
         back.Depth:Set(function() return root.Depth() + 400 end)
+        local Battle = import('/fafengine/modules/lua/ui/launcher/battle.lua')
+        local press = false -- where a press began, while the button is down (a drag turns the camera round the unit)
         back.HandleEvent = function(control, event)
-            if event.Type == 'ButtonPress' or event.Type == 'KeyDown' then
+            if unit and event.Type == 'WheelRotation' then
+                Battle.Zoom(event.WheelRotation)
+                return true
+            elseif unit and event.Type == 'ButtonPress' then
+                press = { x = event.MouseX, y = event.MouseY, lastX = event.MouseX, lastY = event.MouseY, moved = 0 }
+                return true
+            elseif unit and event.Type == 'MouseMotion' and press then
+                local dx, dy = event.MouseX - press.lastX, event.MouseY - press.lastY
+                press.lastX, press.lastY = event.MouseX, event.MouseY
+                press.moved = press.moved + math.abs(dx) + math.abs(dy)
+                Battle.Turn(dx, dy)
+                return true
+            elseif unit and event.Type == 'ButtonRelease' and press then
+                local click = press.moved < 6
+                press = false
+                if click then
+                    self:WatchBattle(false)
+                end
+                return true
+            elseif event.Type == 'ButtonPress' or event.Type == 'KeyDown' then
                 self:WatchBattle(false)
                 return true
             end
             return false
         end
-        local hint = Theme.Text(back, 'Watching the battle  -  click or press Esc to come back', 13, C.muted)
+        local hint = Theme.Text(back, unit and 'Drag to turn  -  wheel to zoom  -  click or press Esc to come back' or
+            'Watching the battle  -  click or press Esc to come back', 13, C.muted)
         LayoutHelpers.AtHorizontalCenterIn(hint, back)
         LayoutHelpers.AtBottomIn(hint, back, 28)
+        if unit then
+            -- The unit's name, and what the camera is on: a live one, one brought in, or why there is none.
+            local title = Theme.Text(back, unit, 22, C.text, true)
+            LayoutHelpers.AtHorizontalCenterIn(title, back)
+            title.Bottom:Set(function() return hint.Top() - Scale(30) end)
+            local status = Theme.Text(back, '', 13, C.accent)
+            LayoutHelpers.AtHorizontalCenterIn(status, back)
+            status.Top:Set(function() return title.Bottom() + Scale(4) end)
+            -- A dark band under the words, so they read over bright ground and water.
+            local band = Theme.Rect(back, 'a0000000')
+            band.Left:Set(back.Left)
+            band.Right:Set(back.Right)
+            band.Top:Set(function() return title.Top() - Scale(18) end)
+            band.Bottom:Set(back.Bottom)
+            Theme.SizeFromEdges(band)
+            band:DisableHitTest()
+            band.Depth:Set(function() return back.Depth() + 1 end)
+            for _, text in { title, status, hint } do
+                local control = text
+                control.Depth:Set(function() return back.Depth() + 2 end)
+            end
+            back.OnFrame = function(control, delta)
+                Battle.FollowFrame(delta)
+                local shown = Battle.Captured()
+                local text = 'Looking for one in the battle...'
+                if shown and shown.id and shown.how == 'brought' then
+                    text = 'None was on the map: one was brought in near the base of its faction'
+                elseif shown and shown.id then
+                    text = 'Following one in the battle'
+                elseif shown and shown.none then
+                    text = 'None in the battle: ' .. shown.none
+                end
+                if status:GetText() ~= text then
+                    status:SetText(text)
+                end
+            end
+            back:SetNeedsFrameUpdate(true)
+            self.watchStatus = status
+        end
         self.watchLayer = back
         if self.dim then
             self.dim:SetSolidColor('00000000')
@@ -2811,7 +2886,9 @@ function Launcher:WatchBattle(on)
         if self.watchLayer then
             self.watchLayer:Destroy()
             self.watchLayer = nil
+            self.watchStatus = nil
         end
+        import('/fafengine/modules/lua/ui/launcher/battle.lua').Release()
         if self.dim then
             self.dim:SetSolidColor(kBattleDim)
         end
@@ -3962,6 +4039,94 @@ function CreateUI(buildFafMenu)
                 WaitSeconds(2)
                 launcher:WatchBattle(false)
                 WaitSeconds(1)
+                -- /menubattle3d: the Units page over the battle: units in 3D, the camera held on a live one or one
+                -- brought in (a land unit, then a ship), turned and zoomed as a drag and the wheel do.
+                if GetCommandLineArg('/menubattle3d', 0) then
+                    launcher:ShowPage('units')
+                    local units = launcher.unitsView
+                    for i = 1, 30 do
+                        units:Refresh()
+                        if units.units then
+                            break
+                        end
+                        WaitSeconds(1)
+                    end
+                    local function Show(bp, mark)
+                        local chosen = nil
+                        for _, unit in (units.units or {}) do
+                            if unit.id == bp then
+                                chosen = unit
+                            end
+                        end
+                        units.chosen = chosen
+                        units:Paint()
+                        LOG('BATTLE TEST: 3d ' .. mark .. ' card ' .. tostring(chosen and chosen.name) ..
+                            ', button shown ' .. tostring(not units.view3d:IsHidden()))
+                        local ok = chosen and launcher:WatchUnit(chosen.id, chosen.name)
+                        for i = 1, 40 do
+                            local shown = Battle.Captured()
+                            if not shown or shown.id or shown.none then
+                                break
+                            end
+                            WaitSeconds(0.25)
+                        end
+                        WaitSeconds(3)
+                        local shown = Battle.Captured()
+                        local unit = shown and shown.id and GetUnitById(shown.id)
+                        local at = unit and unit:GetPosition()
+                        local camera = GetCamera('WorldCamera')
+                        local focus = camera and camera:GetFocusPosition()
+                        LOG('BATTLE TEST: 3d ' .. mark .. ' watching ' .. tostring(ok) .. ', ' ..
+                            tostring(shown and shown.how) .. ' unit ' .. tostring(shown and shown.id) .. ' ' ..
+                            tostring(unit and unit:GetBlueprint().BlueprintId) .. ', none ' ..
+                            tostring(shown and shown.none) .. ', unit at ' ..
+                            (at and string.format('%.0f, %.0f, %.0f', at[1], at[2], at[3]) or '?') .. ', camera on ' ..
+                            (focus and string.format('%.0f, %.0f, %.0f', focus[1], focus[2], focus[3]) or '?') ..
+                            ' zoom ' .. (camera and string.format('%.0f', camera:GetZoom()) or '?') .. ', status "' ..
+                            tostring(launcher.watchStatus and launcher.watchStatus:GetText()) .. '"')
+                        local function Angles()
+                            local saved = camera and camera:SaveSettings() or {}
+                            local text = {}
+                            -- Where the unit is drawn: the game's world view projects it (the view's middle is the
+                            -- camera's aim).
+                            local live = shown and shown.id and GetUnitById(shown.id)
+                            local view = import('/lua/ui/game/worldview.lua').viewLeft
+                            if live and view then
+                                local point = view:Project(live:GetPosition())
+                                table.insert(text, string.format('drawn at %.0f, %.0f of %d x %d', point[1], point[2],
+                                    view.Width(), view.Height()))
+                            end
+                            for key, value in saved do
+                                if type(value) == 'number' then
+                                    table.insert(text, key .. ' ' .. string.format('%.2f', value))
+                                end
+                            end
+                            table.sort(text)
+                            return table.concat(text, ' ')
+                        end
+                        LOG('BATTLE TEST: 3d ' .. mark .. ' camera before the turn: ' .. Angles() .. ', asked heading ' ..
+                            string.format('%.2f', shown and shown.heading or -1) .. ' pitch ' ..
+                            string.format('%.2f', shown and shown.pitch or -1))
+                        Battle.Turn(-220, -60)
+                        Battle.Zoom(-2)
+                        WaitSeconds(2)
+                        LOG('BATTLE TEST: 3d ' .. mark .. ' camera after the turn: ' .. Angles() .. ', asked heading ' ..
+                            string.format('%.2f', shown and shown.heading or -1) .. ' pitch ' ..
+                            string.format('%.2f', shown and shown.pitch or -1))
+                        focus = camera and camera:GetFocusPosition()
+                        LOG('BATTLE TEST: 3d ' .. mark .. ' turned and zoomed out, zoom ' ..
+                            (camera and string.format('%.0f', camera:GetZoom()) or '?') .. ', camera on ' ..
+                            (focus and string.format('%.0f, %.0f, %.0f', focus[1], focus[2], focus[3]) or '?') ..
+                            ', shots meanwhile ' .. Battle.Cuts())
+                        WaitSeconds(1)
+                        launcher:WatchBattle(false)
+                        WaitSeconds(1.5)
+                        LOG('BATTLE TEST: 3d ' .. mark .. ' back, captured ' .. tostring(Battle.Captured() and true) ..
+                            ', page ' .. tostring(launcher.page))
+                    end
+                    Show('uel0303', 'land')
+                    Show('ues0302', 'ship')
+                end
                 -- Closing the window over the battle: the launcher's exit question, not FAF's quit with Restart Session.
                 import('/lua/ui/dialogs/eschandler.lua').HandleEsc(true)
                 WaitSeconds(1)
@@ -4473,21 +4638,84 @@ function TestWalk()
                 end
                 Settle(20)
                 local post = news.chosen
-                Step('news: ' .. table.getn(news.posts or {}) .. ' posts, page ' .. news.pageNumber .. ', more ' ..
-                    tostring(news.more) .. ', first ' .. tostring(post and post.title) .. ' [' ..
+                local all = news:Feed('all')
+                Step('news: ' .. table.getn(all.posts or {}) .. ' posts, page ' .. all.pageNumber .. ', more ' ..
+                    tostring(all.more) .. ', first ' .. tostring(post and post.title) .. ' [' ..
                     tostring(post and table.concat(post.categories, ', ')) .. '], ' .. table.getn(news.document.blocks or {}) ..
                     ' blocks, picture ' .. tostring(post and post.large) .. (news.failure and (', failure ' .. news.failure) or ''))
                 Wait(2)
-                news.tab = 'tournament'
-                news:Paint()
-                Step('news: tournaments ' .. table.getn(news:Shown()))
-                Wait(2)
-                news.tab = 'all'
+                -- Each tab loads its own categories: its posts, its count, the post read, and Load more below the cards
+                -- or the note (never over the note).
+                for _, tab in { 'tournament', 'updates', 'community' } do
+                    news:PickTab(tab)
+                    Settle(20)
+                    local feed = news:Feed(tab)
+                    local first = feed.posts and feed.posts[1]
+                    local more = news.moreButton
+                    Step('news: tab ' .. tab .. ': ' .. table.getn(feed.posts or {}) .. ' posts, more ' ..
+                        tostring(feed.more) .. ', count ' .. tostring(news.categories and news.categories[tab] and
+                        news.categories[tab].count) .. ', first ' .. tostring(first and first.title) .. ' (' ..
+                        tostring(first and string.sub(first.date or '', 1, 10)) .. '), reading ' ..
+                        tostring(news.chosen and news.chosen.title) .. ', note "' .. tostring(news.noteText) ..
+                        '", load more ' .. tostring(not more:IsHidden()) .. ' at ' .. more.Top() .. ' (note ends ' ..
+                        news.note.Bottom() .. ')' .. (news.failure and (', failure ' .. news.failure) or ''))
+                    Wait(2)
+                end
+                news:PickTab('updates')
                 news:Load()
                 Settle(20)
-                Step('news: after Load more: ' .. table.getn(news.posts or {}) .. ' posts, page ' .. news.pageNumber ..
-                    ', more ' .. tostring(news.more))
+                local updates = news:Feed('updates')
+                Step('news: updates after Load more: ' .. table.getn(updates.posts or {}) .. ' posts, page ' ..
+                    updates.pageNumber .. ', more ' .. tostring(updates.more))
+                news:PickTab('all')
+                news:Load()
+                Settle(20)
+                Step('news: after Load more: ' .. table.getn(all.posts or {}) .. ' posts, page ' .. all.pageNumber ..
+                    ', more ' .. tostring(all.more))
                 Wait(1)
+            end
+            -- /launchermappreviewtest: game tiles (the games list's own) for maps not on this computer show FAF's
+            -- preview: one FAF has, one it hasn't, a generated map (none asked for), and one on this computer.
+            if GetCommandLineArg('/launchermappreviewtest', 0) then
+                local MapPreviews = import('/fafengine/modules/lua/ui/launcher/mappreviews.lua')
+                local board = Theme.Panel(current.root, C.page, C.line)
+                board.Depth:Set(function() return current.root.Depth() + 500 end)
+                LayoutHelpers.AtLeftTopIn(board, current.root, 40, 120)
+                board.Width:Set(Scale(1000))
+                board.Height:Set(Scale(380))
+                local maps = { 'dualgap_adaptive.v0012', 'astro_crater_battles_4x4.v0004',
+                    'neroxis_map_generator_1.12.0_abcd', 'scmp_009' }
+                local tiles = {}
+                for i, map in maps do
+                    local tile = MakeTile(board, current)
+                    local column, line = math.mod(i - 1, 2), math.floor((i - 1) / 2)
+                    LayoutHelpers.AtLeftTopIn(tile, board, 10 + column * 490, 10 + line * 185)
+                    tile.Width:Set(Scale(480))
+                    tile.Height:Set(Scale(175))
+                    tile:Bind({ id = i, title = 'Preview test ' .. i, map = map, players = 1, maxPlayers = 8,
+                        source = 'faf', featuredMod = 'faf', host = 'test', teams = {} }, false, false)
+                    tiles[i] = tile
+                end
+                local function States()
+                    local parts = {}
+                    for i, tile in tiles do
+                        local frame = tile.frame
+                        table.insert(parts, maps[i] .. '=' .. (frame.shown and 'own' or (frame.remoteShown and 'faf') or
+                            (frame.remoteWaiting and 'loading' or 'icon')) .. (frame.loading and '+bar' or ''))
+                    end
+                    return table.concat(parts, ', ')
+                end
+                Step('map previews: asked: ' .. States() .. ', pending ' .. MapPreviews.Pending())
+                for i = 1, 20 do
+                    if MapPreviews.Pending() == 0 then
+                        break
+                    end
+                    Wait(1)
+                end
+                Wait(1)
+                Step('map previews: in: ' .. States() .. ', pending ' .. MapPreviews.Pending())
+                Wait(2)
+                board:Destroy()
             end
             -- /launcherlinkstest: the Links page under News: its cards, their hosts, the strip (no link is opened).
             if GetCommandLineArg('/launcherlinkstest', 0) and current.linksView then

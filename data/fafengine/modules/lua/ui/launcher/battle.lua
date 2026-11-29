@@ -278,6 +278,7 @@ local dip = false   -- the black layer between the world and the launcher's page
 local cover = false -- the opaque cover that fades away from the opening shot
 local heading = 0.6
 local last = false
+local captured = false -- the unit the Units page asked to see (below): the camera is on it, the shots wait
 
 local function Camera()
     return GetCamera('WorldCamera')
@@ -297,7 +298,7 @@ end
 -- target under the ground puts a low camera inside the hills.
 local function Frame(x, y, z, h, pitch, zoom, seconds)
     local camera = Camera()
-    if not camera then
+    if not camera or captured then
         return
     end
     camera:MoveTo(Vector(x, y or 0, z), { h, pitch, 0 }, zoom, seconds)
@@ -305,7 +306,7 @@ end
 
 local function Dip(apply)
     local Anim = import('/fafengine/modules/lua/ui/launcher/anim.lua')
-    if not dip then
+    if not dip or captured then
         apply()
         return
     end
@@ -398,6 +399,125 @@ local function Director()
             WaitSeconds(1)
         end
     end
+end
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- A unit the Units page asked to see in 3D: the sim answers with a live one of that kind (one in a fight first) or
+-- brings one in (menubattle.lua), and the camera holds on it every frame, circling it slowly; the player turns and
+-- tilts it by dragging and zooms with the wheel. The director's shots wait meanwhile, and the next one cuts.
+
+local kTurnPerSecond = 0.18
+local kAskAgainSeconds = 1.5
+local kFollowSeconds = 0.15 -- each frame's move towards the unit: the camera trails it by about this
+
+local function Ask()
+    captured.asked = GetSystemTimeSeconds()
+    captured.id = nil
+    captured.how = nil
+    captured.none = nil
+    SimCallback({ Func = 'FafreBattleShowcase', Args = { bp = captured.bp } })
+end
+
+--- Holds the camera on a unit of blueprint `bp` (named `name` on screen); false outside the battle.
+function Capture(bp, name)
+    if not InBattle() or not bp then
+        return false
+    end
+    local blueprint = __blueprints[string.lower(bp)] or {}
+    local size = math.max(blueprint.SizeX or 1, blueprint.SizeY or 1, blueprint.SizeZ or 1)
+    -- Close enough for the unit to fill a good part of the screen.
+    local zoom = math.max(7, math.min(200, size * 4 + 4))
+    captured = { bp = string.lower(bp), name = name or bp, heading = heading, pitch = 0.42, zoom = zoom,
+        wanted = zoom, found = 0 }
+    local camera = Camera()
+    if camera then
+        camera:DisableEaseInOut()
+    end
+    Ask()
+    LOG('MENU BATTLE: showing ' .. captured.bp .. ' (zoom ' .. math.floor(zoom) .. ')')
+    return true
+end
+
+--- The sim's answer (UserSync): the unit to hold on, or why there is none.
+function OnShowcase(answer)
+    if not captured or type(answer) ~= 'table' or answer.bp ~= captured.bp then
+        return
+    end
+    captured.id = answer.id
+    captured.how = answer.how
+    captured.none = answer.none
+    if answer.id then
+        captured.found = captured.found + 1
+    end
+    LOG('MENU BATTLE: showcase ' .. tostring(answer.bp) .. ': ' .. tostring(answer.id and (answer.how .. ' unit ' ..
+        answer.id) or ('none, ' .. tostring(answer.none))))
+end
+
+--- Lets the camera go back to the fights.
+function Release()
+    if captured then
+        heading = captured.heading
+        captured = false
+        last = false -- the next shot cuts to its place
+        local camera = Camera()
+        if camera then
+            camera:EnableEaseInOut()
+        end
+        LOG('MENU BATTLE: showcase over')
+    end
+end
+
+--- The unit shown: { bp, name, id, how ("live", "brought"), none (why there is none), found }, or false.
+function Captured()
+    return captured
+end
+
+--- Turns (dx) and tilts (dy) the camera around the unit, in screen pixels dragged.
+function Turn(dx, dy)
+    if captured then
+        captured.heading = captured.heading - dx * 0.008
+        captured.pitch = math.max(0.12, math.min(1.45, captured.pitch + dy * 0.006))
+        captured.turned = GetSystemTimeSeconds()
+    end
+end
+
+--- Zooms in (steps > 0) or out.
+function Zoom(steps)
+    if captured then
+        local factor = steps > 0 and 0.85 or 1 / 0.85
+        captured.wanted = math.max(8, math.min(400, captured.wanted * factor))
+    end
+end
+
+--- Every frame while a unit is shown (the launcher's watch layer calls it): the camera on the unit. A unit that died
+--- is replaced by another one of its kind.
+function FollowFrame(delta)
+    if not captured then
+        return
+    end
+    local camera = Camera()
+    if not camera then
+        return
+    end
+    local unit = captured.id and GetUnitById(captured.id)
+    if not unit or unit:IsDead() then
+        -- It died: another one soon. None in the battle: asked again now and then. No answer yet: asked again late.
+        local wait = (captured.id and kAskAgainSeconds) or (captured.none and 10) or 5
+        if GetSystemTimeSeconds() - captured.asked > wait then
+            Ask()
+        end
+        return
+    end
+    -- Circles slowly unless the player turned it in the last 3 s.
+    if not captured.turned or GetSystemTimeSeconds() - captured.turned > 3 then
+        captured.heading = captured.heading + delta * kTurnPerSecond
+    end
+    captured.zoom = captured.zoom + (captured.wanted - captured.zoom) * math.min(1, delta * 6)
+    local position = unit:GetPosition()
+    -- A short timed move each frame, not SnapTo: outside a timed move the camera takes its pitch from the zoom and
+    -- keeps the view where the last move left it. Without easing (Capture) it closes in at an even pace.
+    camera:MoveTo(position, { captured.heading, captured.pitch, 0 }, captured.zoom, kFollowSeconds)
+    captured.at = position
 end
 
 -- The game's HUD stays hidden (its opening animations show parts again in the first seconds).

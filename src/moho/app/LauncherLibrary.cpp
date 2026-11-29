@@ -790,14 +790,18 @@ namespace
   }
 
   /**
-   * id = FafLibrary_News{page=}: one page of FAF's news posts (the website's WordPress API, with their authors,
-   * categories and pictures), as the job's data. No sign-in needed.
+   * id = FafLibrary_News{page=, categories=}: one page of FAF's news posts (the website's WordPress API, with their
+   * authors, categories and pictures), as the job's data; with categories (the site's category ids, "23,245"), only
+   * posts in one of them. FafLibrary_News{list="categories"}: the site's categories (id, name, slug, count) instead.
+   * No sign-in needed.
    */
   int NewsBody(
     lua_State* const L
   )
   {
     int page = 1;
+    std::string categories;
+    bool categoryList = false;
     if (lua_istable(L, 1)) {
       lua_pushstring(L, "page");
       lua_gettable(L, 1);
@@ -805,8 +809,28 @@ namespace
         page = std::max(1, std::min(100, static_cast<int>(lua_tonumber(L, -1))));
       }
       lua_pop(L, 1);
+      lua_pushstring(L, "categories");
+      lua_gettable(L, 1);
+      if (lua_isstring(L, -1)) {
+        // Only ids and commas reach the address.
+        for (const char c : std::string(lua_tostring(L, -1))) {
+          if ((std::isdigit(static_cast<unsigned char>(c)) != 0 || c == ',') && categories.size() < 120) {
+            categories += c;
+          }
+        }
+      }
+      lua_pop(L, 1);
+      lua_pushstring(L, "list");
+      lua_gettable(L, 1);
+      categoryList = lua_isstring(L, -1) && std::string(lua_tostring(L, -1)) == "categories";
+      lua_pop(L, 1);
     }
-    const std::string url = NewsBase() + "/wp-json/wp/v2/posts?_embed=1&per_page=12&page=" + std::to_string(page);
+    std::string url = NewsBase() + "/wp-json/wp/v2/posts?_embed=1&per_page=12&page=" + std::to_string(page);
+    if (categoryList) {
+      url = NewsBase() + "/wp-json/wp/v2/categories?per_page=100&_fields=id,name,slug,count";
+    } else if (!categories.empty()) {
+      url += "&categories=" + categories;
+    }
     lua_pushnumber(L, static_cast<lua_Number>(StartJob("api", [url](Job& job) {
       platform::http::Call call;
       call.url = url;
@@ -1781,11 +1805,11 @@ namespace
    * it can be shown now; else id, the download bringing it (FafLibrary_Job), or 0 when it is on disk and waits for
    * FafLibrary_MountThumbnails. nil, nil for an address that isn't FAF's content server.
    */
-  int ThumbnailBody(
-    lua_State* const L
+  int PushThumbnail(
+    lua_State* const L,
+    const std::string& url
   )
   {
-    const std::string url = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
     if (url.empty() || !AllowedPictureUrl(url)) {
       lua_pushnil(L);
       lua_pushnil(L);
@@ -1831,6 +1855,48 @@ namespace
       job.path = name;
     })));
     return 2;
+  }
+
+  int ThumbnailBody(
+    lua_State* const L
+  )
+  {
+    return PushThumbnail(L, lua_isstring(L, 1) ? lua_tostring(L, 1) : "");
+  }
+
+  /**
+   * The content server's small preview of a map by its folder name, the address FAF's own client shows for a game's
+   * map (<content>/maps/previews/small/<folder, lower case>.png). Empty for a generated map, which has none there.
+   */
+  std::string MapPreviewUrl(
+    const std::string& folder
+  )
+  {
+    const std::string name = Lower(folder);
+    if (name.empty() || name.size() > 200 || name.rfind("neroxis_map_generator", 0) == 0) {
+      return {};
+    }
+    const char* const test = std::getenv("FAF_ONLINE_CONTENT"); // a test hook, unset for players
+    std::string url = (test != nullptr && test[0] != '\0') ? std::string(test) : moho::ONLINE_ContentBase();
+    url += "/maps/previews/small/";
+    for (const unsigned char c : name) {
+      if (std::isalnum(c) != 0 || c == '.' || c == '_' || c == '-') {
+        url += static_cast<char>(c);
+      } else {
+        char escaped[4];
+        (void)std::snprintf(escaped, sizeof(escaped), "%%%02X", static_cast<unsigned>(c));
+        url += escaped;
+      }
+    }
+    return url + ".png";
+  }
+
+  /** path, id = FafLibrary_MapPreview(folder): FafLibrary_Thumbnail of the map's preview on the content server. */
+  int MapPreviewBody(
+    lua_State* const L
+  )
+  {
+    return PushThumbnail(L, MapPreviewUrl(lua_isstring(L, 1) ? lua_tostring(L, 1) : ""));
   }
 
   /** bool FafLibrary_MountThumbnails(): the pictures downloaded since the last call readable by the game. */
@@ -2170,7 +2236,7 @@ namespace
       &Binding<&NewsBody>,
       nullptr,
       "<global>",
-      "number FafLibrary_News{page=} - one page of FAF's news posts; FafLibrary_Job(id).data holds them."
+      "number FafLibrary_News{page=, categories=, list=} - FAF's news posts or categories; FafLibrary_Job(id).data."
     );
     static moho::CScrLuaBinder saveReview(
       moho::SCR_UserLuaInitSet(),
@@ -2341,6 +2407,14 @@ namespace
       nullptr,
       "<global>",
       "string, number FafLibrary_Thumbnail(url) - a picture of FAF's content server: its game path, or a download."
+    );
+    static moho::CScrLuaBinder mapPreview(
+      moho::SCR_UserLuaInitSet(),
+      "FafLibrary_MapPreview",
+      &Binding<&MapPreviewBody>,
+      nullptr,
+      "<global>",
+      "string, number FafLibrary_MapPreview(folder) - a map's small preview from the content server, as Thumbnail."
     );
     static moho::CScrLuaBinder mountThumbnails(
       moho::SCR_UserLuaInitSet(),

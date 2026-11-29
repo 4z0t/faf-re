@@ -43,13 +43,26 @@ function MapTitle(map)
     return map or ''
 end
 
---- A map's picture in `frame` (a panel): the map's own preview when it's on this computer, else a map icon.
+--- A map's picture in `frame` (a panel): the map's own preview when it's on this computer, else FAF's preview of it
+--- (mappreviews.lua; a bar runs along the frame while it downloads), else a map icon.
 function MapPicture(frame)
     local MapPreview = import('/lua/ui/controls/mappreview.lua').MapPreview
+    local MapPreviews = import('/fafengine/modules/lua/ui/launcher/mappreviews.lua')
     local picture = MapPreview(frame)
     LayoutHelpers.FillParentFixedBorder(picture, frame, 1)
     picture:DisableHitTest()
     picture.Depth:Set(function() return frame.Depth() + 1 end)
+    local remote = Bitmap(frame)
+    LayoutHelpers.FillParentFixedBorder(remote, frame, 1)
+    remote:DisableHitTest()
+    remote.Depth:Set(function() return frame.Depth() + 1 end)
+    -- While FAF's preview is on its way, this follows the downloads and paints the frame again when one came.
+    remote.OnFrame = function(self, delta)
+        MapPreviews.Poll()
+        if frame.remoteWaiting and frame.generation ~= MapPreviews.Generation() then
+            frame:SetMap(frame.map)
+        end
+    end
     local placeholder = Theme.Icon(frame, 'maps', 28, C.subtle, 1.5)
     LayoutHelpers.AtCenterIn(placeholder, frame)
     placeholder.Depth:Set(function() return frame.Depth() + 1 end)
@@ -57,8 +70,11 @@ function MapPicture(frame)
     -- The texture loads when the map changes; which of the two shows is set every time, as a Show on an ancestor
     -- shows both.
     frame.SetMap = function(self, map)
-        if self.map ~= map then
+        local generation = MapPreviews.Generation()
+        if self.map ~= map or (self.remoteWaiting and self.generation ~= generation) then
+            local changed = self.map ~= map
             self.map = map
+            self.generation = generation
             local scenario = LocalScenario(map)
             local shown = false
             if scenario then
@@ -68,10 +84,31 @@ function MapPicture(frame)
                 end
             end
             self.shown = shown and true or false
+            -- Not on this computer: FAF's preview of it, by its folder name.
+            local remoteShown, waiting = false, false
+            if not self.shown and map and map ~= '' then
+                local path
+                path, waiting = MapPreviews.Get(map)
+                if path then
+                    if self.remotePath ~= path then
+                        self.remotePath = path
+                        remote:SetTexture(path)
+                    end
+                    remoteShown = true
+                end
+            end
+            self.remoteShown = remoteShown
+            self.remoteWaiting = waiting and true or false
+            remote:SetNeedsFrameUpdate(self.remoteWaiting)
+            -- The page's own SetLoading (its own thumbnails) comes after SetMap and wins; a new map starts clean.
+            if changed or not self.remoteWaiting then
+                self:SetLoading(self.remoteWaiting)
+            end
         end
         Theme.SetVisible(picture, self.shown)
-        Theme.SetVisible(placeholder, not self.shown)
-        Theme.SetVisible(bar, self.loading and not self.shown and true or false)
+        Theme.SetVisible(remote, self.remoteShown and true or false)
+        Theme.SetVisible(placeholder, not self.shown and not self.remoteShown)
+        Theme.SetVisible(bar, self.loading and self.barMoving and true or false)
     end
     -- While a picture is on its way (SetLoading(true), set with every paint like SetMap): a short bar runs along the
     -- frame's bottom edge and the map icon breathes; with Reduce motion only the icon dims.
@@ -97,7 +134,7 @@ function MapPicture(frame)
         placeholder:SetAlpha(0.45 + 0.35 * math.sin(self.phase * 6.2832), false)
     end
     frame.SetLoading = function(self, loading)
-        loading = loading and not self.shown and true or false
+        loading = loading and not self.shown and not self.remoteShown and true or false
         local moving = loading and not Anim.ReduceMotion()
         if self.loading ~= loading or self.barMoving ~= moving then
             self.loading = loading
