@@ -1,4 +1,6 @@
 #include "moho/render/DynamicLights.h"
+
+#include "moho/render/Atmosphere.h"
 #include "moho/render/camera/EyeRelative.h"
 
 #include <algorithm>
@@ -180,7 +182,8 @@ namespace moho
     const int tick
   )
   {
-    if (ren_DynamicLights <= 0) {
+    // The fog volume (ren_AtmosphereVolume) glows round the same lights.
+    if (ren_DynamicLights <= 0 && ren_AtmosphereVolume <= 0) {
       mLights.clear();
       return;
     }
@@ -345,30 +348,16 @@ namespace moho
     return mSupported;
   }
 
-  void DynamicLights::Render(
+  void DynamicLights::Collect(
     const GeomCamera3& camera,
-    const int x,
-    const int y,
-    const int width,
-    const int height
-  )
+    const std::size_t limit,
+    std::vector<LitLight>& out
+  ) const
   {
-    if (!mSupported || width < 8 || height < 8 || (mLights.empty() && ren_DynamicLightTest <= 0.0f)) {
-      return;
-    }
+    out.clear();
     const float now = static_cast<float>(REN_GetGameTick()) + REN_GetSimDeltaSeconds();
     const float eye[3] = {camera.inverseView.r[3].x, camera.inverseView.r[3].y, camera.inverseView.r[3].z};
-
-    // This frame's lights: aged, moved, faded; the strongest within reach of the camera.
-    struct Lit
-    {
-      float position[3];
-      float radius;
-      float color[3];
-      float weight;
-    };
-    std::vector<Lit> lit;
-    lit.reserve(mLights.size());
+    out.reserve(mLights.size());
     for (const Light& light : mLights) {
       const float age = now - light.birth;
       if (age < 0.0f || age > light.lifetime) {
@@ -379,7 +368,7 @@ namespace moho
       if (strength <= 0.01f) {
         continue;
       }
-      Lit entry{};
+      LitLight entry{};
       for (int axis = 0; axis < 3; ++axis) {
         entry.position[axis] = light.position[axis] + light.velocity[axis] * age;
         entry.color[axis] = light.color[axis] * strength;
@@ -393,16 +382,32 @@ namespace moho
         continue;
       }
       entry.weight = strength * entry.radius * entry.radius / (1.0f + distance * 0.01f);
-      lit.push_back(entry);
+      out.push_back(entry);
     }
-    if (lit.empty() && ren_DynamicLightTest <= 0.0f) {
-      return;
-    }
-    if (lit.size() > static_cast<std::size_t>(kDynamicLightSlots)) {
-      std::partial_sort(lit.begin(), lit.begin() + kDynamicLightSlots, lit.end(), [](const Lit& a, const Lit& b) {
+    if (out.size() > limit) {
+      std::partial_sort(out.begin(), out.begin() + limit, out.end(), [](const LitLight& a, const LitLight& b) {
         return a.weight > b.weight;
       });
-      lit.resize(kDynamicLightSlots);
+      out.resize(limit);
+    }
+  }
+
+  void DynamicLights::Render(
+    const GeomCamera3& camera,
+    const int x,
+    const int y,
+    const int width,
+    const int height
+  )
+  {
+    if (!mSupported || width < 8 || height < 8 || (mLights.empty() && ren_DynamicLightTest <= 0.0f)) {
+      return;
+    }
+    const float eye[3] = {camera.inverseView.r[3].x, camera.inverseView.r[3].y, camera.inverseView.r[3].z};
+    std::vector<LitLight> lit;
+    Collect(camera, static_cast<std::size_t>(kDynamicLightSlots), lit);
+    if (lit.empty() && ren_DynamicLightTest <= 0.0f) {
+      return;
     }
 
     const auto samplesAcross = static_cast<std::uint32_t>(width + 1) / 2U;

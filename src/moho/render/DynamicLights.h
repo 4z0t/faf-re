@@ -52,6 +52,21 @@ namespace moho
      */
     void Render(const GeomCamera3& camera, int x, int y, int width, int height);
 
+    /** One of this frame's lights: aged, moved and faded, colour times strength. */
+    struct LitLight
+    {
+      float position[3];
+      float radius;
+      float color[3];
+      float weight; // what the strongest-first choice ranks by
+    };
+
+    /**
+     * This frame's lights within reach of `camera`, the strongest `limit` of them (unordered). Empty when there are
+     * none or no source is gathered (`ren_DynamicLights` and `ren_AtmosphereVolume` both off).
+     */
+    void Collect(const GeomCamera3& camera, std::size_t limit, std::vector<LitLight>& out) const;
+
     struct Light
     {
       float position[3]{};

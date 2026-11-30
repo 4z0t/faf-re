@@ -16,6 +16,16 @@
 //    them over the colour (alpha blending: colour * (1 - opacity) + scattered light; alpha untouched).
 // The opacity is capped (Ambient.w), so the fog never hides units.
 //
+// With `ren_AtmosphereVolume` the per-pixel march is replaced by a fog volume: a grid of cells aligned with the view
+// (Volume.xyz cells across, down and deep; depth slices spaced by the square of their index from where the fog starts
+// to its reach).
+//  - `FroxelCS` fills each cell with its fog density (the same height fall-off, with a slow drifting noise) and the
+//    light it scatters: the sun's (zero in a hill's shadow), the ambient, and the dynamic lights near it (Lights).
+//  - `FroxelIntegrateCS` sums each column front to back: per cell, the light reaching the camera from in front of
+//    its far side and the share of light let through.
+//  - `FroxelApplyCS` writes the same half-resolution terms as `AtmosphereCS`, read from the summed volume at each
+//    sample's distance, so the same composite blends them.
+//
 // The scene depth is the depth target bound when the dispatch runs (`GpuBindings::readBoundDepth`), at t6; on
 // Vulkan that is binding 10.
 
@@ -34,7 +44,9 @@ cbuffer AtmosphereConstants : register(b0)
     float4 Fog;        // density per world unit at the base, base height, height over which it falls to 1/e, top of the layer
     float4 Grid;       // heightfield width and depth, field cells per sun-height cell, the map's height range
     float4 GridSize;   // sun-height cells across and down, water surface height (-1e9: none), steps per pixel
-    float4 Range;      // distance from the camera where the fog starts, the distance over which it comes in, unused
+    float4 Range;      // distance from the camera where the fog starts, the distance over which it comes in, time (s), drift
+    float4 Volume;     // fog volume: cells across, down, deep, then the number of lights
+    float4 Lights[64]; // per light: position and radius, then colour
 };
 
 RWStructuredBuffer<float4> AtmosphereTerms : register(u0); // two per sample: {light, opacity}, {distance, 0, 0, 0}
@@ -172,6 +184,166 @@ void AtmosphereCS(uint3 id : SV_DispatchThreadID)
     const float capped = min(opacity, Ambient.w);
     light *= (opacity > 1.0e-5) ? capped / opacity : 0.0;
     AtmosphereTerms[index * 2] = float4(light, capped);
+    AtmosphereTerms[index * 2 + 1] = float4(distance, 0.0, 0.0, 0.0);
+}
+
+float VolumeHash(int3 c)
+{
+    uint h = (uint)c.x * 73856093u ^ (uint)c.y * 19349663u ^ (uint)c.z * 83492791u;
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15;
+    return (h & 0xFFFFu) / 65535.0;
+}
+
+float VolumeNoise(float3 p)
+{
+    const float3 base = floor(p);
+    const float3 f = p - base;
+    const float3 w = f * f * (3.0 - 2.0 * f);
+    const int3 c = int3(base);
+    const float a = lerp(VolumeHash(c), VolumeHash(c + int3(1, 0, 0)), w.x);
+    const float b = lerp(VolumeHash(c + int3(0, 1, 0)), VolumeHash(c + int3(1, 1, 0)), w.x);
+    const float d = lerp(VolumeHash(c + int3(0, 0, 1)), VolumeHash(c + int3(1, 0, 1)), w.x);
+    const float e = lerp(VolumeHash(c + int3(0, 1, 1)), VolumeHash(c + int3(1, 1, 1)), w.x);
+    return lerp(lerp(a, b, w.y), lerp(d, e, w.y), w.z);
+}
+
+// Distance from the camera of the far side of depth slice `slice` (slice -1's far side is where the fog starts).
+float SliceDistance(float slice)
+{
+    const float share = saturate((slice + 1.0) / Volume.z);
+    return Range.x + (Eye.w - Range.x) * share * share;
+}
+
+uint CellIndex(uint3 cell)
+{
+    return (cell.z * (uint)Volume.y + cell.y) * (uint)Volume.x + cell.x;
+}
+
+float3 VolumeDirection(float2 uv)
+{
+    const float4 world = mul(float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0), InverseViewProjection);
+    return normalize(world.xyz / world.w);
+}
+
+[numthreads(8, 8, 1)]
+void FroxelCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)Volume.x || id.y >= (uint)Volume.y || id.z >= (uint)Volume.z) {
+        return;
+    }
+    const float3 dir = VolumeDirection((float2(id.xy) + 0.5) / Volume.xy);
+    const float tNear = SliceDistance(id.z - 1.0);
+    const float tFar = SliceDistance(id.z);
+    const float t = (tNear + tFar) * 0.5;
+    const float3 p = Eye.xyz + dir * t;
+
+    const float inside = min(min(p.x, p.z), min(Grid.x - 1.0 - p.x, Grid.y - 1.0 - p.z));
+    const float underWater = (GridSize.z > -1.0e8 && p.y < GridSize.z) ? 0.0 : 1.0;
+    const float3 wind = float3(0.6, 0.05, 0.3) * Range.z;
+    const float drift = 1.0 + Range.w * (VolumeNoise((p + wind) / 28.0) * 1.4 - 0.7);
+    // The height fog's density, then the same without the clear zone round the camera's focus: the dynamic lights
+    // glow in that one, adding light but no opacity, so an explosion at the focus lights the air round it while the
+    // ground and the units there stay clear.
+    const float layer = Fog.x * exp(-max(p.y - Fog.y, 0.0) / Fog.z) * saturate(1.0 + inside / 20.0) * underWater *
+                        max(drift, 0.0) * (p.y < Fog.w ? 1.0 : 0.0);
+    const float density = layer * saturate((t - Range.x) / Range.y);
+
+    const float g = SunColor.w;
+    const float c = dot(Sun.xyz, dir);
+    const float phase = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1.0e-4), 1.5);
+    const float lit = (Sun.w > 0.0) ? saturate((p.y - SunHeightAt(p.xz)) * 0.5 + 0.5) : 0.0;
+    const float3 light = Ambient.rgb + SunColor.rgb * (phase * lit * Sun.w);
+    float3 glow = 0.0;
+    const int count = (int)Volume.w;
+    [loop]
+    for (int i = 0; i < count; ++i) {
+        const float4 at = Lights[i * 2];
+        const float3 d = p - at.xyz;
+        const float near = saturate(1.0 - length(d) / max(at.w, 0.01));
+        glow += Lights[i * 2 + 1].rgb * (near * near);
+    }
+    // {light scattered per unit, extinction per unit}: the glow scatters light with no extinction of its own.
+    AtmosphereTerms[CellIndex(id)] = float4(light * density + glow * layer * 4.0, density);
+}
+
+[numthreads(8, 8, 1)]
+void FroxelIntegrateCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)Volume.x || id.y >= (uint)Volume.y) {
+        return;
+    }
+    float3 light = 0.0;
+    float transmittance = 1.0;
+    const int depth = (int)Volume.z;
+    [loop]
+    for (int z = 0; z < depth; ++z) {
+        const uint index = CellIndex(uint3(id.xy, z));
+        const float4 cell = AtmosphereInput[index];
+        const float dt = SliceDistance(z) - SliceDistance(z - 1.0);
+        const float stepT = exp(-cell.a * dt);
+        light += transmittance * (cell.a > 1.0e-7 ? cell.rgb / cell.a * (1.0 - stepT) : cell.rgb * dt);
+        transmittance *= stepT;
+        AtmosphereTerms[index] = float4(light, transmittance);
+    }
+}
+
+// The summed volume at one cell column and a slice position (slice -1 is where the fog starts: nothing yet).
+float4 VolumeColumn(int2 cell, float slice)
+{
+    const int last = (int)Volume.z - 1;
+    const float s = clamp(slice, -1.0, (float)last);
+    const int z0 = (int)floor(s);
+    const float f = s - z0;
+    const float4 nothing = float4(0.0, 0.0, 0.0, 1.0);
+    const float4 a = z0 < 0 ? nothing : AtmosphereInput[CellIndex(uint3(cell, max(z0, 0)))];
+    const float4 b = AtmosphereInput[CellIndex(uint3(cell, min(z0 + 1, last)))];
+    return lerp(a, b, f);
+}
+
+[numthreads(8, 8, 1)]
+void FroxelApplyCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= (uint)BufferSize.x || id.y >= (uint)BufferSize.y) {
+        return;
+    }
+    const uint index = id.y * (uint)BufferSize.x + id.x;
+    const int2 pixel = int2(ViewRect.xy) + int2(id.xy) * 2;
+    const float depth = SceneDepth.Load(int3(pixel, 0));
+    const bool sky = depth <= 0.0 || depth >= 1.0;
+    const float3 target = WorldPosition(pixel, sky ? 0.5 : depth);
+    const float3 toTarget = target - Eye.xyz;
+    const float3 dir = normalize(toTarget);
+    float tEnd = sky ? Eye.w : min(length(toTarget), Eye.w);
+    if (GridSize.z > -1.0e8 && dir.y < -1.0e-4 && Eye.y > GridSize.z) {
+        tEnd = min(tEnd, (GridSize.z - Eye.y) / dir.y); // the water's surface hides what lies under it
+    }
+    const float distance = sky ? 1.0e9 : length(toTarget);
+    if (tEnd <= Range.x) {
+        AtmosphereTerms[index * 2] = float4(0.0, 0.0, 0.0, 0.0);
+        AtmosphereTerms[index * 2 + 1] = float4(distance, 0.0, 0.0, 0.0);
+        return;
+    }
+    // Slice position of tEnd: the inverse of SliceDistance.
+    const float share = sqrt(saturate((tEnd - Range.x) / max(Eye.w - Range.x, 1.0e-3)));
+    const float slice = share * Volume.z - 1.0;
+    const float2 local = (float2(pixel) + 1.0 - ViewRect.xy) / ViewRect.zw * Volume.xy - 0.5;
+    const float2 base = floor(local);
+    const float2 f = local - base;
+    const int2 size = int2(Volume.xy);
+    const int2 c0 = clamp(int2(base), int2(0, 0), size - 1);
+    const int2 c1 = clamp(int2(base) + 1, int2(0, 0), size - 1);
+    const float4 sum = lerp(lerp(VolumeColumn(c0, slice), VolumeColumn(int2(c1.x, c0.y), slice), f.x),
+                            lerp(VolumeColumn(int2(c0.x, c1.y), slice), VolumeColumn(c1, slice), f.x), f.y);
+    const float opacity = 1.0 - sum.a;
+    const float capped = min(opacity, Ambient.w);
+    // The cap scales the fog's light with its opacity; light with almost no opacity (the glow round lights) stays.
+    const float3 light = sum.rgb * ((opacity > Ambient.w) ? Ambient.w / opacity : 1.0);
+    // The composite blends {light / a, a}: a is at least the light's brightest channel, so light / a stays within
+    // 0..1 (a glow then covers that share of the colour under it, as a bright haze does).
+    const float a = min(max(capped, max(light.r, max(light.g, light.b))), 1.0);
+    AtmosphereTerms[index * 2] = float4(light, a);
     AtmosphereTerms[index * 2 + 1] = float4(distance, 0.0, 0.0, 0.0);
 }
 
