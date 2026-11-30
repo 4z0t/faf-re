@@ -3207,16 +3207,10 @@ namespace moho
         }
 
         if (!resolvedByUi) {
+          // COMMOD_Reclaim here is the drag of the command node under the cursor (`UICommandDragger`), also
+          // over a planned factory: its engineer's build order is moved that way. A click on the planned
+          // factory's own order selects it (`UICommandDragger::DragRelease`).
           mode.mMode = DefaultModeFromDrag(mouseInfo->mIsDragger);
-          // Engine addition (`ui_FactoryPreOrders`): a planned factory is nothing to reclaim.
-          if (
-            mode.mMode == COMMOD_Reclaim && moho::IsFactoryPreOrdersEnabled() &&
-            moho::PlannedFactoryManager::Get().FindByFootprint(
-              Vector3f{mouseInfo->mMouseWorldPos.x, mouseInfo->mMouseWorldPos.y, mouseInfo->mMouseWorldPos.z}
-            ) != nullptr
-          ) {
-            mode.mMode = COMMOD_Move;
-          }
         }
       }
     }

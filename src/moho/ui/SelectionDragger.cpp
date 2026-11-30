@@ -270,18 +270,7 @@ namespace
       return false;
     }
 
-    moho::WeakSet<moho::UserEntity> selection;
-    if ((eventData.mModifiers & moho::MEM_Shift) != 0u) {
-      selection = session.GetSelection();
-      if (selection.Find(hit->mUserUnit) != selection.end()) {
-        (void)selection.Remove(hit->mUserUnit);
-      } else {
-        (void)selection.Add(hit->mUserUnit);
-      }
-    } else {
-      (void)selection.Add(hit->mUserUnit);
-    }
-    session.SetSelection(selection);
+    moho::PlannedFactoryManager::SelectByClick(session, *hit, (eventData.mModifiers & moho::MEM_Shift) != 0u);
     return true;
   }
 } // namespace

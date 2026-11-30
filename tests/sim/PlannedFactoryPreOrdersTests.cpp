@@ -357,3 +357,81 @@ TEST_F(
   ASSERT_EQ(proxy->mRallyOrders.size(), 1u);
   EXPECT_EQ(proxy->mRallyOrders[0].position.x, 10.0f);
 }
+
+TEST_F(
+  PlannedFactoryTest,
+  MovedBuildOrderTakesItsPlanAndOrdersAlong
+)
+{
+  // Issue #509: a planned factory's build order could not be dragged. Once it can, the plan has to follow
+  // it, or the factory started at the new spot gets none of the orders queued on the plan.
+  auto* const proxy = Manager().AddProxy(10, 100, &mLandFactory, {50.0f, 0.0f, 50.0f});
+  (void)Manager().AddProxy(11, 100, &mLandFactory, {50.0f, 0.0f, 50.0f}); // two engineers, one order
+  proxy->AddPreOrder("uel0101", 3);
+  moho::RallyPointOrder rally{};
+  rally.position = {70.0f, 0.0f, 70.0f};
+  proxy->AddRallyOrder(rally, false);
+
+  const std::vector<moho::PlannedUnitProxy*> placed = Manager().MoveBuildCommand(100, {80.0f, 2.0f, 40.0f});
+  ASSERT_EQ(placed.size(), 1u);
+  EXPECT_EQ(placed[0], proxy);
+  EXPECT_EQ(Manager().GetCount(), 1u);
+  EXPECT_EQ(proxy->mPosition.x, 80.0f);
+  EXPECT_EQ(proxy->mPosition.z, 40.0f);
+  EXPECT_EQ(proxy->mPreOrders.size(), 1u);
+  EXPECT_EQ(proxy->mRallyOrders.size(), 1u);
+  EXPECT_EQ(proxy->mBuilders.size(), 2u);
+
+  EXPECT_EQ(Manager().FindForNewUnit(&mLandFactory, {80.0f, 2.0f, 40.0f}), proxy);
+  EXPECT_EQ(Manager().FindForNewUnit(&mLandFactory, {50.0f, 0.0f, 50.0f}), nullptr);
+  EXPECT_EQ(Manager().FindByBuildCommand(100), proxy);
+  EXPECT_EQ(Manager().FindByBuildCommand(101), nullptr);
+}
+
+TEST_F(
+  PlannedFactoryTest,
+  BuildOrderDroppedOnItsOwnSpotMovesNothing
+)
+{
+  auto* const proxy = Manager().AddProxy(10, 100, &mLandFactory, {50.0f, 0.0f, 50.0f});
+  EXPECT_TRUE(Manager().MoveBuildCommand(100, {50.5f, 0.0f, 50.0f}).empty());
+  EXPECT_EQ(proxy->mPosition.x, 50.0f);
+  EXPECT_TRUE(Manager().MoveBuildCommand(999, {90.0f, 0.0f, 90.0f}).empty()) << "no plan has that order";
+}
+
+TEST_F(
+  PlannedFactoryTest,
+  MovedOrderLeavesASharedPlanToTheOtherEngineers
+)
+{
+  // Two engineers ordered to the same spot by separate orders: dragging one order moves only its engineer.
+  auto* const shared = Manager().AddProxy(10, 100, &mLandFactory, {50.0f, 0.0f, 50.0f});
+  ASSERT_EQ(Manager().AddProxy(11, 101, &mLandFactory, {50.0f, 0.0f, 50.0f}), shared);
+  shared->AddPreOrder("uel0101", 2);
+
+  const std::vector<moho::PlannedUnitProxy*> placed = Manager().MoveBuildCommand(101, {90.0f, 0.0f, 90.0f});
+  ASSERT_EQ(placed.size(), 1u);
+  moho::PlannedUnitProxy* const moved = placed[0];
+  ASSERT_NE(moved, shared);
+  EXPECT_EQ(Manager().GetCount(), 2u);
+
+  EXPECT_EQ(shared->mPosition.x, 50.0f);
+  EXPECT_TRUE(shared->HasBuilder(10, 100));
+  EXPECT_FALSE(shared->HasBuilder(11, 101));
+  EXPECT_EQ(shared->mPreOrders.size(), 1u) << "the orders stay with the factory still planned there";
+
+  EXPECT_EQ(moved->mPosition.x, 90.0f);
+  EXPECT_TRUE(moved->HasBuilder(11, 101));
+  EXPECT_TRUE(moved->mPreOrders.empty());
+  EXPECT_EQ(moved->mUserUnit, nullptr) << "the session makes its unit (OnBuildOrderMoved)";
+
+  // Dropped onto a spot already planned for that factory kind, the engineer joins that plan.
+  auto* const other = Manager().AddProxy(12, 102, &mLandFactory, {120.0f, 0.0f, 120.0f});
+  ASSERT_EQ(Manager().AddProxy(10, 103, &mLandFactory, {50.0f, 0.0f, 50.0f}), shared);
+  const std::vector<moho::PlannedUnitProxy*> joined = Manager().MoveBuildCommand(103, {120.0f, 0.0f, 120.0f});
+  ASSERT_EQ(joined.size(), 1u);
+  EXPECT_EQ(joined[0], other);
+  EXPECT_TRUE(other->HasBuilder(10, 103));
+  EXPECT_TRUE(shared->HasBuilder(10, 100));
+  EXPECT_EQ(Manager().GetCount(), 3u);
+}

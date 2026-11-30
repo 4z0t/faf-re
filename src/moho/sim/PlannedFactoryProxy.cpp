@@ -143,8 +143,33 @@ namespace moho
       session.SetSelection(selection);
     }
 
+    /// Puts a planned factory's client-only unit at the proxy's spot: its transforms, and bounds of the
+    /// blueprint's skirt so the world view can hover it.
+    void PlaceProxyUnit(
+      UserUnit& unit,
+      const PlannedUnitProxy& proxy
+    )
+    {
+      const Wm3::Vec3f pos{proxy.mPosition.x, proxy.mPosition.y, proxy.mPosition.z};
+      const Wm3::Quatf identity{0.0f, 0.0f, 0.0f, 1.0f};
+      unit.mTransform.pos_ = pos;
+      unit.mTransform.orient_ = identity;
+      unit.mVariableData.mCurTransform.pos_ = pos;
+      unit.mVariableData.mCurTransform.orient_ = identity;
+      unit.mVariableData.mLastTransform.pos_ = pos;
+      unit.mVariableData.mLastTransform.orient_ = identity;
+
+      float halfX = 0.0f;
+      float halfZ = 0.0f;
+      FootprintHalfSize(proxy.mBlueprint, halfX, halfZ);
+      Wm3::AxisAlignedBox3f bounds;
+      bounds.Min = {pos.x - halfX, pos.y - 1.0f, pos.z - halfZ};
+      bounds.Max = {pos.x + halfX, pos.y + 4.0f, pos.z + halfZ};
+      unit.mSpatialDbEntry.UpdateBounds(bounds);
+    }
+
     /// The client-only unit that shows a planned factory: zero health and progress, no strategic icon,
-    /// bounds of the blueprint's skirt so the world view can hover it.
+    /// placed by `PlaceProxyUnit`.
     [[nodiscard]] UserUnit* CreateProxyUnit(
       CWldSession& session,
       const PlannedUnitProxy& proxy
@@ -164,14 +189,6 @@ namespace moho
 
       auto* const unit = new UserUnit(&session, createParams);
       unit->mArmy = focusArmy;
-      const Wm3::Vec3f pos{proxy.mPosition.x, proxy.mPosition.y, proxy.mPosition.z};
-      const Wm3::Quatf identity{0.0f, 0.0f, 0.0f, 1.0f};
-      unit->mTransform.pos_ = pos;
-      unit->mTransform.orient_ = identity;
-      unit->mVariableData.mCurTransform.pos_ = pos;
-      unit->mVariableData.mCurTransform.orient_ = identity;
-      unit->mVariableData.mLastTransform.pos_ = pos;
-      unit->mVariableData.mLastTransform.orient_ = identity;
       unit->mVariableData.mCurImpactValue = 1.0f;
       unit->mLastInterpAmt = 0.0f;
       unit->mVariableData.mFractionComplete = 0.0f;
@@ -192,13 +209,7 @@ namespace moho
         }
       }
 
-      float halfX = 0.0f;
-      float halfZ = 0.0f;
-      FootprintHalfSize(proxy.mBlueprint, halfX, halfZ);
-      Wm3::AxisAlignedBox3f bounds;
-      bounds.Min = {pos.x - halfX, pos.y - 1.0f, pos.z - halfZ};
-      bounds.Max = {pos.x + halfX, pos.y + 4.0f, pos.z + halfZ};
-      unit->mSpatialDbEntry.UpdateBounds(bounds);
+      PlaceProxyUnit(*unit, proxy);
 
       session.AddEntity(unit);
       RegisterClientOnlyUnit(static_cast<std::uint32_t>(createParams.mEntityId));
@@ -412,6 +423,55 @@ namespace moho
     for (const auto& proxy : mProxies) {
       (void)proxy->RemoveBuilder(builderId);
     }
+  }
+
+  std::vector<PlannedUnitProxy*> PlannedFactoryManager::MoveBuildCommand(
+    const std::int32_t commandId,
+    const Vector3f& pos
+  )
+  {
+    const auto buildsWithCommand = [commandId](const PlannedUnitProxy::Builder& builder) {
+      return builder.commandId == commandId;
+    };
+
+    std::vector<PlannedUnitProxy*> placed;
+    const auto notePlaced = [&placed](PlannedUnitProxy* const proxy) {
+      if (proxy != nullptr && std::ranges::find(placed, proxy) == placed.end()) {
+        placed.push_back(proxy);
+      }
+    };
+
+    // Taken first: `AddProxy` below can grow the list.
+    std::vector<PlannedUnitProxy*> owners;
+    for (const auto& proxy : mProxies) {
+      if (std::ranges::any_of(proxy->mBuilders, buildsWithCommand)) {
+        owners.push_back(proxy.get());
+      }
+    }
+
+    for (PlannedUnitProxy* const proxy : owners) {
+      if (GroundDistanceSq(proxy->mPosition, pos) <= kSameSiteDistance * kSameSiteDistance) {
+        continue;
+      }
+      if (std::ranges::all_of(proxy->mBuilders, buildsWithCommand)) {
+        // The whole plan is this order: it moves, its production and rally orders with it.
+        proxy->mPosition = pos;
+        notePlaced(proxy);
+        continue;
+      }
+      // Other engineers still build here: this order's builders start or join a plan at the new spot.
+      std::vector<std::uint32_t> movedBuilders;
+      for (const PlannedUnitProxy::Builder& builder : proxy->mBuilders) {
+        if (builder.commandId == commandId) {
+          movedBuilders.push_back(builder.builderId);
+        }
+      }
+      std::erase_if(proxy->mBuilders, buildsWithCommand);
+      for (const std::uint32_t builderId : movedBuilders) {
+        notePlaced(AddProxy(builderId, commandId, proxy->mBlueprint, pos));
+      }
+    }
+    return placed;
   }
 
   void PlannedFactoryManager::Clear() noexcept
@@ -712,6 +772,74 @@ namespace moho
         }
       }
     }
+  }
+
+  void PlannedFactoryManager::OnBuildOrderMoved(
+    CWldSession& session,
+    const std::int32_t commandId,
+    const Vector3f& position
+  )
+  {
+    if (!IsFactoryPreOrdersEnabled() || session.IsReplay || mProxies.empty() || session.GetFocusUserArmy() == nullptr) {
+      return;
+    }
+    const std::vector<PlannedUnitProxy*> placed = MoveBuildCommand(commandId, position);
+    if (placed.empty()) {
+      return;
+    }
+    for (PlannedUnitProxy* const proxy : placed) {
+      if (proxy->mUserUnit == nullptr) {
+        proxy->mUserUnit = CreateProxyUnit(session, *proxy);
+      } else {
+        PlaceProxyUnit(*proxy->mUserUnit, *proxy);
+      }
+      gpg::Logf(
+        "PlannedFactory: %s plan moved to (%.1f, %.1f) with command 0x%08x",
+        proxy->mBlueprint != nullptr ? proxy->mBlueprint->mBlueprintId.c_str() : "?",
+        proxy->mPosition.x,
+        proxy->mPosition.z,
+        static_cast<std::uint32_t>(commandId)
+      );
+    }
+    // The rally lines start at the planned factory.
+    session.DirtyCommandGraph();
+  }
+
+  PlannedUnitProxy* PlannedFactoryManager::FindByBuildCommand(
+    const std::int32_t commandId
+  ) noexcept
+  {
+    for (const auto& proxy : mProxies) {
+      for (const PlannedUnitProxy::Builder& builder : proxy->mBuilders) {
+        if (builder.commandId == commandId) {
+          return proxy.get();
+        }
+      }
+    }
+    return nullptr;
+  }
+
+  void PlannedFactoryManager::SelectByClick(
+    CWldSession& session,
+    PlannedUnitProxy& proxy,
+    const bool toggle
+  )
+  {
+    if (proxy.mUserUnit == nullptr) {
+      return;
+    }
+    WeakSet<UserEntity> selection;
+    if (toggle) {
+      selection = session.GetSelection();
+      if (selection.Find(proxy.mUserUnit) != selection.end()) {
+        (void)selection.Remove(proxy.mUserUnit);
+      } else {
+        (void)selection.Add(proxy.mUserUnit);
+      }
+    } else {
+      (void)selection.Add(proxy.mUserUnit);
+    }
+    session.SetSelection(selection);
   }
 
   void PlannedFactoryManager::QueueOrdersOnSelected(

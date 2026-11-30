@@ -514,6 +514,15 @@ namespace moho
       // the local event below finds it already there.
       helper->mVariableData.mTarget1 = newTarget;
       helper->mVariableDataDirty = 1u;
+    } else if (
+      IsFactoryPreOrdersEnabled() && target.targetType == UserTargetType::Position &&
+      ResolveCommandIssueHelperCommandType(*helper) == EUnitCommandType::UNITCOMMAND_BuildMobile
+    ) {
+      // Engine addition (`ui_FactoryPreOrders`): a planned factory follows its engineer's build order.
+      const Wm3::Vector3<float> position = ResolvePositionFromTarget(target);
+      PlannedFactoryManager::Get().OnBuildOrderMoved(
+        *session, static_cast<std::int32_t>(helper->mConstantData.cmd), Vector3f{position.x, position.y, position.z}
+      );
     }
 
     CmdId resultCookie = helper->mConstantData.cmd;

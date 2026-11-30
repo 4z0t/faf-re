@@ -163,6 +163,20 @@ namespace moho
     /// A planned factory's rally line dragged to a new target (`ISSUE_SetCommandTarget` on its helper).
     void OnRallyHelperRetargeted(std::int32_t helperId, const SSTITarget& target, const Vector3f& position);
 
+    /**
+     * An engineer's build order dragged to `position` (`ISSUE_SetCommandTarget` on a BuildMobile command):
+     * the planned factories of that command follow it (`MoveBuildCommand`), and their client-only units go
+     * to the new spot or are made for a new plan there.
+     */
+    void OnBuildOrderMoved(CWldSession& session, std::int32_t commandId, const Vector3f& position);
+
+    /// The planned factory `commandId` (an engineer's build order) builds, or null.
+    [[nodiscard]] PlannedUnitProxy* FindByBuildCommand(std::int32_t commandId) noexcept;
+
+    /// Selects a planned factory as a click on it does: alone, or with `toggle` (shift) added to or taken
+    /// out of the selection.
+    static void SelectByClick(CWldSession& session, PlannedUnitProxy& proxy, bool toggle);
+
     /// A planned factory's rally line removed (`ISSUE_RemoveCommandFromUnitQueue` on its helper).
     void OnRallyHelperRemoved(CWldSession& session, std::int32_t helperId);
 
@@ -222,6 +236,15 @@ namespace moho
 
     /// Removes `builderId`'s commands from every proxy (the proxies left without builders go at `Update`).
     void RemoveBuilder(std::uint32_t builderId);
+
+    /**
+     * Build order `commandId` now builds at `pos`. A proxy every builder of which has that command moves
+     * there with its orders. From a proxy shared with other commands, the builders of this one go to the
+     * proxy planned for the same blueprint at `pos`, or to a new one (`AddProxy`); the shared proxy keeps
+     * its orders for the engineers that still build there. A proxy within `kSameSiteDistance` of `pos`
+     * stays. Returns the proxies that moved or were made, each once.
+     */
+    std::vector<PlannedUnitProxy*> MoveBuildCommand(std::int32_t commandId, const Vector3f& pos);
 
     /// Drops every proxy without touching its unit (tests and `ForgetAll`).
     void Clear() noexcept;
