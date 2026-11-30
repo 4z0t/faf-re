@@ -107,24 +107,39 @@ namespace moho
     static gpg::RType* sType;
   };
 
-  static_assert(sizeof(SPerArmyReconInfo) == 0x34, "SPerArmyReconInfo size must be 0x34");
-  static_assert(offsetof(SPerArmyReconInfo, mNeedsFlush) == 0x00, "SPerArmyReconInfo::mNeedsFlush offset must be 0x00");
-  static_assert(offsetof(SPerArmyReconInfo, mReconFlags) == 0x04, "SPerArmyReconInfo::mReconFlags offset must be 0x04");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SPerArmyReconInfo) == 0x34, "SPerArmyReconInfo size must be 0x34");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mNeedsFlush) == 0x00,
+    "SPerArmyReconInfo::mNeedsFlush offset must be 0x00"
+  );
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mReconFlags) == 0x04,
+    "SPerArmyReconInfo::mReconFlags offset must be 0x04"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SPerArmyReconInfo, mMeshTypeClassId) == 0x08,
     "SPerArmyReconInfo::mMeshTypeClassId offset must be 0x08"
   );
-  static_assert(offsetof(SPerArmyReconInfo, mStiMesh) == 0x08, "SPerArmyReconInfo::mStiMesh offset must be 0x08");
-  static_assert(offsetof(SPerArmyReconInfo, mMesh) == 0x0C, "SPerArmyReconInfo::mMesh offset must be 0x0C");
-  static_assert(offsetof(SPerArmyReconInfo, mPriorPose) == 0x14, "SPerArmyReconInfo::mPriorPose offset must be 0x14");
-  static_assert(offsetof(SPerArmyReconInfo, mPose) == 0x1C, "SPerArmyReconInfo::mPose offset must be 0x1C");
-  static_assert(offsetof(SPerArmyReconInfo, mHealth) == 0x24, "SPerArmyReconInfo::mHealth offset must be 0x24");
-  static_assert(offsetof(SPerArmyReconInfo, mMaxHealth) == 0x28, "SPerArmyReconInfo::mMaxHealth offset must be 0x28");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(SPerArmyReconInfo, mStiMesh) == 0x08, "SPerArmyReconInfo::mStiMesh offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(SPerArmyReconInfo, mMesh) == 0x0C, "SPerArmyReconInfo::mMesh offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mPriorPose) == 0x14,
+    "SPerArmyReconInfo::mPriorPose offset must be 0x14"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(SPerArmyReconInfo, mPose) == 0x1C, "SPerArmyReconInfo::mPose offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(SPerArmyReconInfo, mHealth) == 0x24, "SPerArmyReconInfo::mHealth offset must be 0x24");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mMaxHealth) == 0x28,
+    "SPerArmyReconInfo::mMaxHealth offset must be 0x28"
+  );
+  FAF_LAYOUT_ASSERT(
     offsetof(SPerArmyReconInfo, mFractionComplete) == 0x2C,
     "SPerArmyReconInfo::mFractionComplete offset must be 0x2C"
   );
-  static_assert(offsetof(SPerArmyReconInfo, mMaybeDead) == 0x30, "SPerArmyReconInfo::mMaybeDead offset must be 0x30");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SPerArmyReconInfo, mMaybeDead) == 0x30,
+    "SPerArmyReconInfo::mMaybeDead offset must be 0x30"
+  );
 
   /**
    * Constant unit data slice stored on a `ReconBlip` for `CreateInterface` dispatch.
@@ -145,12 +160,15 @@ namespace moho
     std::uint8_t mPad0D[3] = {};                     // +0x0D
   };
 
-  static_assert(sizeof(SReconBlipUnitConstData) == 0x10, "SReconBlipUnitConstData size must be 0x10");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(SReconBlipUnitConstData) == 0x10, "SReconBlipUnitConstData size must be 0x10");
+  FAF_LAYOUT_ASSERT(
     offsetof(SReconBlipUnitConstData, mStatsRoot) == 0x04,
     "SReconBlipUnitConstData::mStatsRoot offset must be 0x04"
   );
-  static_assert(offsetof(SReconBlipUnitConstData, mFake) == 0x0C, "SReconBlipUnitConstData::mFake offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
+    offsetof(SReconBlipUnitConstData, mFake) == 0x0C,
+    "SReconBlipUnitConstData::mFake offset must be 0x0C"
+  );
 
   /**
    * VFTABLE: 0x00E1D824
@@ -394,11 +412,11 @@ namespace moho
     fa::vector<SPerArmyReconInfo> mReconDat; // +0x4C0
   };
 
-  static_assert(offsetof(ReconBlip, mCreator) == 0x270, "ReconBlip::mCreator offset must be 0x270");
-  static_assert(offsetof(ReconBlip, mDeleteWhenStale) == 0x278, "ReconBlip::mDeleteWhenStale offset must be 0x278");
-  static_assert(offsetof(ReconBlip, mJamOffset) == 0x27C, "ReconBlip::mJamOffset offset must be 0x27C");
-  static_assert(offsetof(ReconBlip, mUnitConstDat) == 0x288, "ReconBlip::mUnitConstDat offset must be 0x288");
-  static_assert(offsetof(ReconBlip, mUnitVarDat) == 0x298, "ReconBlip::mUnitVarDat offset must be 0x298");
-  static_assert(offsetof(ReconBlip, mReconDat) == 0x4C0, "ReconBlip::mReconDat offset must be 0x4C0");
-  static_assert(sizeof(ReconBlip) == 0x4D0, "ReconBlip size must be 0x4D0");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mCreator) == 0x270, "ReconBlip::mCreator offset must be 0x270");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mDeleteWhenStale) == 0x278, "ReconBlip::mDeleteWhenStale offset must be 0x278");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mJamOffset) == 0x27C, "ReconBlip::mJamOffset offset must be 0x27C");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mUnitConstDat) == 0x288, "ReconBlip::mUnitConstDat offset must be 0x288");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mUnitVarDat) == 0x298, "ReconBlip::mUnitVarDat offset must be 0x298");
+  FAF_LAYOUT_ASSERT(offsetof(ReconBlip, mReconDat) == 0x4C0, "ReconBlip::mReconDat offset must be 0x4C0");
+  FAF_LAYOUT_ASSERT(sizeof(ReconBlip) == 0x4D0, "ReconBlip size must be 0x4D0");
 } // namespace moho

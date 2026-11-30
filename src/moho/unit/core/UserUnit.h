@@ -696,22 +696,25 @@ namespace moho
   // these offsets, and the class only reaches them because `UserEntity`,
   // `IUnit` and `CScriptObject` are real bases. If one of those three ever
   // changes size the asserts below are what catches it.
-  static_assert(sizeof(UserUnit) == 0x3E8, "UserUnit size must be 0x3E8");
-  static_assert(sizeof(UserEntity) == 0x148, "UserUnit's primary base must occupy 0x000..0x148");
-  static_assert(offsetof(UserUnit, mUnitVarDat) == 0x0198, "UserUnit::mUnitVarDat offset must be 0x0198");
-  static_assert(offsetof(UserUnit, mUnitConstDat) == 0x0184, "UserUnit::mUnitConstDat offset must be 0x0184");
-  static_assert(offsetof(UserUnit, mCreator) == 0x03C0, "UserUnit::mCreator offset must be 0x03C0");
-  static_assert(offsetof(UserUnit, mManager) == 0x03C8, "UserUnit::mManager offset must be 0x03C8");
-  static_assert(offsetof(UserUnit, mFactoryManager) == 0x03CC, "UserUnit::mFactoryManager offset must be 0x03CC");
-  static_assert(offsetof(UserUnit, mSelectionSets) == 0x03D0, "UserUnit::mSelectionSets offset must be 0x03D0");
-  static_assert(offsetof(UserUnit, mQueueEmptyCached) == 0x03DC, "UserUnit::mQueueEmptyCached offset must be 0x03DC");
-  static_assert(offsetof(UserUnit, mIsEngineer) == 0x03DD, "UserUnit::mIsEngineer offset must be 0x03DD");
-  static_assert(offsetof(UserUnit, mIsFactory) == 0x03DE, "UserUnit::mIsFactory offset must be 0x03DE");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(UserUnit) == 0x3E8, "UserUnit size must be 0x3E8");
+  FAF_LAYOUT_ASSERT(sizeof(UserEntity) == 0x148, "UserUnit's primary base must occupy 0x000..0x148");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mUnitVarDat) == 0x0198, "UserUnit::mUnitVarDat offset must be 0x0198");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mUnitConstDat) == 0x0184, "UserUnit::mUnitConstDat offset must be 0x0184");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mCreator) == 0x03C0, "UserUnit::mCreator offset must be 0x03C0");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mManager) == 0x03C8, "UserUnit::mManager offset must be 0x03C8");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mFactoryManager) == 0x03CC, "UserUnit::mFactoryManager offset must be 0x03CC");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mSelectionSets) == 0x03D0, "UserUnit::mSelectionSets offset must be 0x03D0");
+  FAF_LAYOUT_ASSERT(
+    offsetof(UserUnit, mQueueEmptyCached) == 0x03DC,
+    "UserUnit::mQueueEmptyCached offset must be 0x03DC"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mIsEngineer) == 0x03DD, "UserUnit::mIsEngineer offset must be 0x03DD");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mIsFactory) == 0x03DE, "UserUnit::mIsFactory offset must be 0x03DE");
+  FAF_LAYOUT_ASSERT(
     offsetof(UserUnit, mPlannedFactoryChecked) == 0x03DF,
     "UserUnit::mPlannedFactoryChecked offset must be 0x03DF"
   );
-  static_assert(offsetof(UserUnit, mIntelStateFlags) == 0x03E0, "UserUnit::mIntelStateFlags offset must be 0x03E0");
+  FAF_LAYOUT_ASSERT(offsetof(UserUnit, mIntelStateFlags) == 0x03E0, "UserUnit::mIntelStateFlags offset must be 0x03E0");
 
   /**
    * VFTABLE: 0x00E4DA4C

@@ -533,7 +533,7 @@ namespace
     StatItem* mStat;         // +0x00
     gpg::time::Timer mTimer; // +0x08
   };
-  static_assert(sizeof(ScopedStatTimer) == 0x10, "ScopedStatTimer size must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(ScopedStatTimer) == 0x10, "ScopedStatTimer size must be 0x10");
 
   bool IsZeroDigest(
     const gpg::MD5Digest& digest

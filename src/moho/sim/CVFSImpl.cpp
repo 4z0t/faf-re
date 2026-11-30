@@ -267,15 +267,15 @@ namespace
     fa::string mResolvedPath{};
     bool mIsDirectory = false;
   };
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SearchPathCandidate, mResolvedPath) == 0x00,
     "SearchPathCandidate::mResolvedPath offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(SearchPathCandidate, mIsDirectory) == 0x1C,
     "SearchPathCandidate::mIsDirectory offset must be 0x1C"
   );
-  static_assert(sizeof(SearchPathCandidate) == 0x20, "SearchPathCandidate size must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(SearchPathCandidate) == 0x20, "SearchPathCandidate size must be 0x20");
 
   /**
    * What it does:

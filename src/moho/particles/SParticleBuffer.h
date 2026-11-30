@@ -34,8 +34,8 @@ namespace moho
     fa::vector<SWorldBeam> mBeams;         // +0x20
   };
 
-  static_assert(offsetof(SParticleBuffer, mParticles) == 0x00, "SParticleBuffer::mParticles offset must be 0x00");
-  static_assert(offsetof(SParticleBuffer, mTrails) == 0x10, "SParticleBuffer::mTrails offset must be 0x10");
-  static_assert(offsetof(SParticleBuffer, mBeams) == 0x20, "SParticleBuffer::mBeams offset must be 0x20");
-  static_assert(sizeof(SParticleBuffer) == 0x30, "SParticleBuffer size must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(SParticleBuffer, mParticles) == 0x00, "SParticleBuffer::mParticles offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SParticleBuffer, mTrails) == 0x10, "SParticleBuffer::mTrails offset must be 0x10");
+  FAF_LAYOUT_ASSERT(offsetof(SParticleBuffer, mBeams) == 0x20, "SParticleBuffer::mBeams offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(SParticleBuffer) == 0x30, "SParticleBuffer size must be 0x30");
 } // namespace moho

@@ -293,12 +293,12 @@ namespace moho
    */
   void register_CAniActorSerializer();
 
-  static_assert(offsetof(CAniActor, mPose) == 0x00, "CAniActor::mPose offset must be 0x00");
-  static_assert(offsetof(CAniActor, mPriorPose) == 0x08, "CAniActor::mPriorPose offset must be 0x08");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CAniActor, mPose) == 0x00, "CAniActor::mPose offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CAniActor, mPriorPose) == 0x08, "CAniActor::mPriorPose offset must be 0x08");
+  FAF_LAYOUT_ASSERT(
     offsetof(CAniActor, mManipulatorsByPrecedence) == 0x10,
     "CAniActor::mManipulatorsByPrecedence offset must be 0x10"
   );
-  static_assert(sizeof(CAniActor) == 0x18, "CAniActor size must be 0x18");
-  static_assert(sizeof(CAniActorTypeInfo) == 0x64, "CAniActorTypeInfo size must be 0x64");
+  FAF_LAYOUT_ASSERT(sizeof(CAniActor) == 0x18, "CAniActor size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CAniActorTypeInfo) == 0x64, "CAniActorTypeInfo size must be 0x64");
 } // namespace moho

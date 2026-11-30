@@ -65,10 +65,10 @@ namespace moho
     SFileWaitHandle* mZipHandle; // +0x38
   };
 
-  static_assert(offsetof(SVFSMountPoint, mDir) == 0x00, "SVFSMountPoint::mDir offset must be 0x00");
-  static_assert(offsetof(SVFSMountPoint, mMountpoint) == 0x1C, "SVFSMountPoint::mMountpoint offset must be 0x1C");
-  static_assert(offsetof(SVFSMountPoint, mZipHandle) == 0x38, "SVFSMountPoint::mZipHandle offset must be 0x38");
-  static_assert(sizeof(SVFSMountPoint) == 0x3C, "SVFSMountPoint size must be 0x3C");
+  FAF_LAYOUT_ASSERT(offsetof(SVFSMountPoint, mDir) == 0x00, "SVFSMountPoint::mDir offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(SVFSMountPoint, mMountpoint) == 0x1C, "SVFSMountPoint::mMountpoint offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(SVFSMountPoint, mZipHandle) == 0x38, "SVFSMountPoint::mZipHandle offset must be 0x38");
+  FAF_LAYOUT_ASSERT(sizeof(SVFSMountPoint) == 0x3C, "SVFSMountPoint size must be 0x3C");
 
   /**
    * VFTABLE: 0x00E03560
@@ -229,8 +229,8 @@ namespace moho
   [[nodiscard]] CVirtualFileSystem*
   VFS_Create(const fa::vector<SVFSMountPoint>& mountpoints, const std::filesystem::path& launchDir);
 
-  static_assert(offsetof(CVFSImpl, mMountpoints) == 0x04, "CVFSImpl::mMountpoints offset must be 0x04");
-  static_assert(sizeof(CVFSImpl) == 0x14, "CVFSImpl size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(CVFSImpl, mMountpoints) == 0x04, "CVFSImpl::mMountpoints offset must be 0x04");
+  FAF_LAYOUT_ASSERT(sizeof(CVFSImpl) == 0x14, "CVFSImpl size must be 0x14");
 
   /**
    * Engine addition (`res_CacheFileLookups`): forgets every remembered `CVFSImpl::FindFile`

@@ -32,7 +32,7 @@ namespace moho
       float u;
       float v;
     };
-    static_assert(sizeof(SWaterVertex) == 0x14, "the water quad's vertex is 0x14 bytes");
+    FAF_LAYOUT_ASSERT(sizeof(SWaterVertex) == 0x14, "the water quad's vertex is 0x14 bytes");
 
     /// One run of texels of one water along a texel row.
     struct SRun

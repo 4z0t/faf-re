@@ -1663,7 +1663,7 @@ namespace moho
     return &mState;
   }
 
-  static_assert(sizeof(CUserPrefs) == 0x84, "CUserPrefs size must be 0x84");
+  FAF_LAYOUT_ASSERT(sizeof(CUserPrefs) == 0x84, "CUserPrefs size must be 0x84");
 } // namespace moho
 
 // Engine addition (dedicated-server plan WPL.4): set by the client before main
@@ -2395,10 +2395,10 @@ namespace
     std::uint32_t mOffset = 0;         // +0x20
   };
 
-  static_assert(offsetof(PathComponentCursor, mToken) == 0x00, "PathComponentCursor::mToken offset must be 0x00");
-  static_assert(offsetof(PathComponentCursor, mPath) == 0x1C, "PathComponentCursor::mPath offset must be 0x1C");
-  static_assert(offsetof(PathComponentCursor, mOffset) == 0x20, "PathComponentCursor::mOffset offset must be 0x20");
-  static_assert(sizeof(PathComponentCursor) == 0x24, "PathComponentCursor size must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(PathComponentCursor, mToken) == 0x00, "PathComponentCursor::mToken offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(PathComponentCursor, mPath) == 0x1C, "PathComponentCursor::mPath offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(PathComponentCursor, mOffset) == 0x20, "PathComponentCursor::mOffset offset must be 0x20");
+  FAF_LAYOUT_ASSERT(sizeof(PathComponentCursor) == 0x24, "PathComponentCursor size must be 0x24");
 
   [[nodiscard]] bool IsSlashToken(
     const char ch

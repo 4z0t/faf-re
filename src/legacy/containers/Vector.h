@@ -91,7 +91,7 @@ namespace fa
       }
     };
 
-    static_assert(sizeof(vector_bool_word_cursor) == 0x08, "vector_bool_word_cursor size must be 0x08");
+    FAF_LAYOUT_ASSERT(sizeof(vector_bool_word_cursor) == 0x08, "vector_bool_word_cursor size must be 0x08");
 
     /**
      * Address: 0x00446830 (FUN_00446830)
@@ -512,7 +512,7 @@ namespace fa
       std::uint32_t* capacityEnd;
     };
 
-    static_assert(sizeof(vector_bool_storage) == 0x10, "vector_bool_storage size must be 0x10");
+    FAF_LAYOUT_ASSERT(sizeof(vector_bool_storage) == 0x10, "vector_bool_storage size must be 0x10");
 
     /**
      * Address: 0x00443C10 (FUN_00443C10)
@@ -14737,7 +14737,7 @@ namespace fa
       return true;
     }
   };
-  static_assert(sizeof(vector<int>) == 16, "fa::set must be 16 bytes on x86");
+  FAF_LAYOUT_ASSERT(sizeof(vector<int>) == 16, "fa::set must be 16 bytes on x86");
   static_assert(
     sizeof(vector<int, false>) == 3 * sizeof(void*),
     "vector<T,false> (no VC8 debug-iterator proxy) must drop to a bare 3-pointer layout"
@@ -16119,7 +16119,7 @@ namespace fa
       _Mysize = 0;
     }
   };
-  static_assert(sizeof(list<int>) == 0xC, "list<int> == 0xC");
+  FAF_LAYOUT_ASSERT(sizeof(list<int>) == 0xC, "list<int> == 0xC");
 
   template <class T>
   struct linked_list
@@ -16127,5 +16127,5 @@ namespace fa
     void* head;
     void* tail;
   };
-  static_assert(sizeof(linked_list<int>) == 8, "linked_list<int> == 8");
+  FAF_LAYOUT_ASSERT(sizeof(linked_list<int>) == 8, "linked_list<int> == 8");
 } // namespace fa

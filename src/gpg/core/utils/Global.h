@@ -40,12 +40,12 @@ namespace gpg
     std::size_t inSmallBlocks; // +0x0C
     std::size_t inUse;         // +0x10
   };
-  static_assert(offsetof(HeapStats, reserved) == 0x00, "gpg::HeapStats::reserved offset must be 0x00");
-  static_assert(offsetof(HeapStats, committed) == 0x04, "gpg::HeapStats::committed offset must be 0x04");
-  static_assert(offsetof(HeapStats, total) == 0x08, "gpg::HeapStats::total offset must be 0x08");
-  static_assert(offsetof(HeapStats, inSmallBlocks) == 0x0C, "gpg::HeapStats::inSmallBlocks offset must be 0x0C");
-  static_assert(offsetof(HeapStats, inUse) == 0x10, "gpg::HeapStats::inUse offset must be 0x10");
-  static_assert(sizeof(HeapStats) == 0x14, "gpg::HeapStats size must be 0x14");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, reserved) == 0x00, "gpg::HeapStats::reserved offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, committed) == 0x04, "gpg::HeapStats::committed offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, total) == 0x08, "gpg::HeapStats::total offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, inSmallBlocks) == 0x0C, "gpg::HeapStats::inSmallBlocks offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(HeapStats, inUse) == 0x10, "gpg::HeapStats::inUse offset must be 0x10");
+  FAF_LAYOUT_ASSERT(sizeof(HeapStats) == 0x14, "gpg::HeapStats size must be 0x14");
 
   void HandleAssertFailure(const char* msg, int lineNum, const char* file); // 0x0093EDE0
 

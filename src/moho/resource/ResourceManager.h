@@ -48,10 +48,10 @@ namespace moho
     bool mNotifying;            // +0x28 (set while `OnDiskWatchEvent` holds this node)
   };
 
-  static_assert(offsetof(ResourceWatch, mPath) == 0x08, "ResourceWatch::mPath offset must be 0x08");
-  static_assert(offsetof(ResourceWatch, mWatcher) == 0x24, "ResourceWatch::mWatcher offset must be 0x24");
-  static_assert(offsetof(ResourceWatch, mNotifying) == 0x28, "ResourceWatch::mNotifying offset must be 0x28");
-  static_assert(sizeof(ResourceWatch) == 0x2C, "ResourceWatch size must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceWatch, mPath) == 0x08, "ResourceWatch::mPath offset must be 0x08");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceWatch, mWatcher) == 0x24, "ResourceWatch::mWatcher offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceWatch, mNotifying) == 0x28, "ResourceWatch::mNotifying offset must be 0x28");
+  FAF_LAYOUT_ASSERT(sizeof(ResourceWatch) == 0x2C, "ResourceWatch size must be 0x2C");
 
   /**
    * The manager's record for one (path, type) pair: the loaded resource (held
@@ -88,14 +88,17 @@ namespace moho
     TDatList<ResourceWatch, void> mWatches;  // +0x38
   };
 
-  static_assert(offsetof(ResourceRecord, mType) == 0x1C, "ResourceRecord::mType offset must be 0x1C");
-  static_assert(offsetof(ResourceRecord, mLoading) == 0x20, "ResourceRecord::mLoading offset must be 0x20");
-  static_assert(offsetof(ResourceRecord, mReloadPending) == 0x21, "ResourceRecord::mReloadPending offset must be 0x21");
-  static_assert(offsetof(ResourceRecord, mResource) == 0x24, "ResourceRecord::mResource offset must be 0x24");
-  static_assert(offsetof(ResourceRecord, mLoadFailed) == 0x2C, "ResourceRecord::mLoadFailed offset must be 0x2C");
-  static_assert(offsetof(ResourceRecord, mPrefetch) == 0x30, "ResourceRecord::mPrefetch offset must be 0x30");
-  static_assert(offsetof(ResourceRecord, mWatches) == 0x38, "ResourceRecord::mWatches offset must be 0x38");
-  static_assert(sizeof(ResourceRecord) == 0x40, "ResourceRecord size must be 0x40");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mType) == 0x1C, "ResourceRecord::mType offset must be 0x1C");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mLoading) == 0x20, "ResourceRecord::mLoading offset must be 0x20");
+  FAF_LAYOUT_ASSERT(
+    offsetof(ResourceRecord, mReloadPending) == 0x21,
+    "ResourceRecord::mReloadPending offset must be 0x21"
+  );
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mResource) == 0x24, "ResourceRecord::mResource offset must be 0x24");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mLoadFailed) == 0x2C, "ResourceRecord::mLoadFailed offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mPrefetch) == 0x30, "ResourceRecord::mPrefetch offset must be 0x30");
+  FAF_LAYOUT_ASSERT(offsetof(ResourceRecord, mWatches) == 0x38, "ResourceRecord::mWatches offset must be 0x38");
+  FAF_LAYOUT_ASSERT(sizeof(ResourceRecord) == 0x40, "ResourceRecord size must be 0x40");
 
   /**
    * Address: 0x004AD8B0 (FUN_004AD8B0)
@@ -291,7 +294,7 @@ namespace moho
 
   // The members end at 0xC4; `boost::xtime`'s 64-bit `sec` (the time point's
   // 64-bit count here) makes the class 8-aligned, which rounds it to 0xC8.
-  static_assert(sizeof(ResourceManager) == 0xC8, "ResourceManager size must be 0xC8");
+  FAF_LAYOUT_ASSERT(sizeof(ResourceManager) == 0xC8, "ResourceManager size must be 0xC8");
 
   /**
    * Address: 0x004A9BA0 (FUN_004A9BA0, func_EnsureResourceManager)

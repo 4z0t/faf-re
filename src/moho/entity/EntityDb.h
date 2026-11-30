@@ -37,12 +37,12 @@ namespace moho
     std::uint8_t pad_16[2]; // +0x16
   };
 
-  static_assert(offsetof(CEntityDbAllUnitsNode, key) == 0x0C, "CEntityDbAllUnitsNode::key offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(CEntityDbAllUnitsNode, key) == 0x0C, "CEntityDbAllUnitsNode::key offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbAllUnitsNode, unitListNode) == 0x10,
     "CEntityDbAllUnitsNode::unitListNode offset must be 0x10"
   );
-  static_assert(sizeof(CEntityDbAllUnitsNode) == 0x18, "CEntityDbAllUnitsNode size must be 0x18");
+  FAF_LAYOUT_ASSERT(sizeof(CEntityDbAllUnitsNode) == 0x18, "CEntityDbAllUnitsNode size must be 0x18");
 
   /**
    * Binary layout of `gpg::PriorityQueue<Moho::SPropPriorityInfo,
@@ -154,16 +154,16 @@ namespace moho
      */
     void Swap(std::int32_t lhs, std::int32_t rhs) noexcept;
   };
-  static_assert(sizeof(CEntityDbBoundedPropQueue) == 0x24, "CEntityDbBoundedPropQueue size must be 0x24");
-  static_assert(
+  FAF_LAYOUT_ASSERT(sizeof(CEntityDbBoundedPropQueue) == 0x24, "CEntityDbBoundedPropQueue size must be 0x24");
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueue, heap) == 0x00,
     "CEntityDbBoundedPropQueue::heap offset must be 0x00"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueue, handleSlots) == 0x10,
     "CEntityDbBoundedPropQueue::handleSlots offset must be 0x10"
   );
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     offsetof(CEntityDbBoundedPropQueue, lastHandle) == 0x20,
     "CEntityDbBoundedPropQueue::lastHandle offset must be 0x20"
   );
@@ -207,10 +207,10 @@ namespace moho
     Unit* mCur;                  // +0x08
   };
 
-  static_assert(sizeof(CUnitIterAllArmies) == 0x0C, "CUnitIterAllArmies size must be 0x0C");
-  static_assert(offsetof(CUnitIterAllArmies, mItr) == 0x00, "CUnitIterAllArmies::mItr offset must be 0x00");
-  static_assert(offsetof(CUnitIterAllArmies, mEnd) == 0x04, "CUnitIterAllArmies::mEnd offset must be 0x04");
-  static_assert(offsetof(CUnitIterAllArmies, mCur) == 0x08, "CUnitIterAllArmies::mCur offset must be 0x08");
+  FAF_LAYOUT_ASSERT(sizeof(CUnitIterAllArmies) == 0x0C, "CUnitIterAllArmies size must be 0x0C");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mItr) == 0x00, "CUnitIterAllArmies::mItr offset must be 0x00");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mEnd) == 0x04, "CUnitIterAllArmies::mEnd offset must be 0x04");
+  FAF_LAYOUT_ASSERT(offsetof(CUnitIterAllArmies, mCur) == 0x08, "CUnitIterAllArmies::mCur offset must be 0x08");
 
   class EntityDB
   {
@@ -443,18 +443,18 @@ namespace moho
     CEntityDbBoundedPropQueue mBoundedProps; // +0x2C
   };
 
-  static_assert(offsetof(EntityDB, mAllUnits) == 0x00, "EntityDB::mAllUnits offset must be 0x00");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mAllUnits) == 0x00, "EntityDB::mAllUnits offset must be 0x00");
+  FAF_LAYOUT_ASSERT(
     sizeof(fa::map<std::uint32_t, Entity*>) == 0x0C,
     "EntityDB::mAllUnits must be the 12-byte MSVC8 map header"
   );
-  static_assert(offsetof(EntityDB, mIdPoolTree) == 0x0C, "EntityDB::mIdPoolTree offset must be 0x0C");
-  static_assert(
+  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mIdPoolTree) == 0x0C, "EntityDB::mIdPoolTree offset must be 0x0C");
+  FAF_LAYOUT_ASSERT(
     offsetof(EntityDB, mRegisteredEntitySets) == 0x18,
     "EntityDB::mRegisteredEntitySets offset must be 0x18"
   );
-  static_assert(offsetof(EntityDB, mEntList) == 0x20, "EntityDB::mEntList offset must be 0x20");
-  static_assert(offsetof(EntityDB, mBoundedProps) == 0x2C, "EntityDB::mBoundedProps offset must be 0x2C");
-  static_assert(sizeof(EntityDB) == 0x50, "EntityDB size must be 0x50");
+  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mEntList) == 0x20, "EntityDB::mEntList offset must be 0x20");
+  FAF_LAYOUT_ASSERT(offsetof(EntityDB, mBoundedProps) == 0x2C, "EntityDB::mBoundedProps offset must be 0x2C");
+  FAF_LAYOUT_ASSERT(sizeof(EntityDB) == 0x50, "EntityDB size must be 0x50");
 
 } // namespace moho

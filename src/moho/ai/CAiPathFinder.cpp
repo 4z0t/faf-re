@@ -396,7 +396,7 @@ const char* moho::RBroadcasterRType_NavPath::GetName() const
  */
 void moho::RBroadcasterRType_NavPath::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(moho::Broadcaster<const moho::SNavPath&>) == 8, "moho::Broadcaster<const moho::SNavPath&> is 8 bytes on x86"
   );
   size_ = sizeof(moho::Broadcaster<const moho::SNavPath&>);
@@ -451,7 +451,7 @@ const char* moho::RListenerRType_NavPath::GetName() const
  */
 void moho::RListenerRType_NavPath::Init()
 {
-  static_assert(
+  FAF_LAYOUT_ASSERT(
     sizeof(moho::Listener<const moho::SNavPath&>) == 12, "moho::Listener<const moho::SNavPath&> is 12 bytes on x86"
   );
   size_ = sizeof(moho::Listener<const moho::SNavPath&>);

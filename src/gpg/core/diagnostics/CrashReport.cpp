@@ -65,8 +65,9 @@ namespace gpg::diag
     char sDumpPath[MAX_PATH * 2] = {};
 
     // One fprintf + flush per line. If the process dies mid-report, every
-    // completed line is already on disk.
-    void ReportLine(
+    // completed line is already on disk. Format-checked by the compiler, as a
+    // mismatched argument would fault inside the crash handler.
+    [[gnu::format(printf, 2, 3)]] void ReportLine(
       std::FILE* const sink,
       const char* const format,
       ...
@@ -573,7 +574,7 @@ namespace gpg::diag
       const std::uint32_t frameCount
     )
     {
-      ReportLine(sink, "[%s] tid=%lu frames=%u", tag, threadId, frameCount);
+      ReportLine(sink, "[%s] tid=%u frames=%u", tag, threadId, frameCount);
       for (std::uint32_t i = 0; i < frameCount; ++i) {
         char described[420] = {};
         DiagDescribeAddress(reinterpret_cast<void*>(frames[i]), described, sizeof(described));

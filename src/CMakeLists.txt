@@ -131,8 +131,7 @@ set(_faf_main_options
   # the DirectX SDK.
   "/clang:-idirafter${FAF_DXSDK_DIR}/Include")
 
-# Switches off the Win32 layout static_asserts where they don't apply (see the
-# header).
+# Defines FAF_LAYOUT_ASSERT for the Win32 layout asserts (see the header).
 list(APPEND _faf_main_options /FIplatform/LayoutAsserts.h)
 # FAFRE_PLATFORM_WINDOWS and the other platform macros (see the header).
 list(APPEND _faf_main_options /FIplatform/PlatformDefines.h)

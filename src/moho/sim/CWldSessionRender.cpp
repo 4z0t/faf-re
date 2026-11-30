@@ -226,15 +226,21 @@ namespace moho
       // constructor (0x0085F740) nor `operator=` (0x0085CB00) copies it.
     };
 
-    static_assert(sizeof(UnitIconData) == 0x34, "UnitIconData size must be 0x34");
-    static_assert(offsetof(UnitIconData, mBlueprint) == 0x04, "UnitIconData::mBlueprint offset must be 0x04");
-    static_assert(offsetof(UnitIconData, mWorldX) == 0x08, "UnitIconData::mWorldX offset must be 0x08");
-    static_assert(offsetof(UnitIconData, mWorldZ) == 0x10, "UnitIconData::mWorldZ offset must be 0x10");
-    static_assert(offsetof(UnitIconData, mIconTexture) == 0x14, "UnitIconData::mIconTexture offset must be 0x14");
-    static_assert(offsetof(UnitIconData, mPausedTexture) == 0x1C, "UnitIconData::mPausedTexture offset must be 0x1C");
-    static_assert(offsetof(UnitIconData, mStunnedTexture) == 0x24, "UnitIconData::mStunnedTexture offset must be 0x24");
-    static_assert(offsetof(UnitIconData, mIsFriendly) == 0x2C, "UnitIconData::mIsFriendly offset must be 0x2C");
-    static_assert(
+    FAF_LAYOUT_ASSERT(sizeof(UnitIconData) == 0x34, "UnitIconData size must be 0x34");
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mBlueprint) == 0x04, "UnitIconData::mBlueprint offset must be 0x04");
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mWorldX) == 0x08, "UnitIconData::mWorldX offset must be 0x08");
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mWorldZ) == 0x10, "UnitIconData::mWorldZ offset must be 0x10");
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mIconTexture) == 0x14, "UnitIconData::mIconTexture offset must be 0x14");
+    FAF_LAYOUT_ASSERT(
+      offsetof(UnitIconData, mPausedTexture) == 0x1C,
+      "UnitIconData::mPausedTexture offset must be 0x1C"
+    );
+    FAF_LAYOUT_ASSERT(
+      offsetof(UnitIconData, mStunnedTexture) == 0x24,
+      "UnitIconData::mStunnedTexture offset must be 0x24"
+    );
+    FAF_LAYOUT_ASSERT(offsetof(UnitIconData, mIsFriendly) == 0x2C, "UnitIconData::mIsFriendly offset must be 0x2C");
+    FAF_LAYOUT_ASSERT(
       offsetof(UnitIconData, mIsFormationGhost) == 0x30,
       "UnitIconData::mIsFormationGhost offset must be 0x30"
     );
@@ -361,53 +367,56 @@ namespace moho
       void LoadPauseAndStunnedRestTextures(CWldSession* session);
     };
 
-    static_assert(sizeof(StrategicIconAux) == 0xAC, "StrategicIconAux size must be 0xAC");
-    static_assert(
+    FAF_LAYOUT_ASSERT(sizeof(StrategicIconAux) == 0xAC, "StrategicIconAux size must be 0xAC");
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mViewportWidth) == 0x08,
       "StrategicIconAux::mViewportWidth offset must be 0x08"
     );
-    static_assert(offsetof(StrategicIconAux, mSession) == 0x10, "StrategicIconAux::mSession offset must be 0x10");
-    static_assert(offsetof(StrategicIconAux, mBatcher) == 0x14, "StrategicIconAux::mBatcher offset must be 0x14");
-    static_assert(offsetof(StrategicIconAux, mCamera) == 0x18, "StrategicIconAux::mCamera offset must be 0x18");
-    static_assert(
+    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mSession) == 0x10, "StrategicIconAux::mSession offset must be 0x10");
+    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mBatcher) == 0x14, "StrategicIconAux::mBatcher offset must be 0x14");
+    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mCamera) == 0x18, "StrategicIconAux::mCamera offset must be 0x18");
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mTickFraction) == 0x1C,
       "StrategicIconAux::mTickFraction offset must be 0x1C"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mWhiteTexture) == 0x20,
       "StrategicIconAux::mWhiteTexture offset must be 0x20"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mGenericIcons) == 0x28,
       "StrategicIconAux::mGenericIcons offset must be 0x28"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mPauseRestTexture) == 0x38,
       "StrategicIconAux::mPauseRestTexture offset must be 0x38"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mStunnedRestTexture) == 0x40,
       "StrategicIconAux::mStunnedRestTexture offset must be 0x40"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mGroundIcons) == 0x48,
       "StrategicIconAux::mGroundIcons offset must be 0x48"
     );
-    static_assert(offsetof(StrategicIconAux, mAirIcons) == 0x58, "StrategicIconAux::mAirIcons offset must be 0x58");
-    static_assert(
+    FAF_LAYOUT_ASSERT(offsetof(StrategicIconAux, mAirIcons) == 0x58, "StrategicIconAux::mAirIcons offset must be 0x58");
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mHighPriorityIcons) == 0x68,
       "StrategicIconAux::mHighPriorityIcons offset must be 0x68"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mSelectedIcons) == 0x78,
       "StrategicIconAux::mSelectedIcons offset must be 0x78"
     );
-    static_assert(
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mLifebarIcons) == 0x88,
       "StrategicIconAux::mLifebarIcons offset must be 0x88"
     );
-    static_assert(offsetof(StrategicIconAux, mSelfColor) == 0x98, "StrategicIconAux::mSelfColor offset must be 0x98");
-    static_assert(
+    FAF_LAYOUT_ASSERT(
+      offsetof(StrategicIconAux, mSelfColor) == 0x98,
+      "StrategicIconAux::mSelfColor offset must be 0x98"
+    );
+    FAF_LAYOUT_ASSERT(
       offsetof(StrategicIconAux, mUnidentifiedColor) == 0xA8,
       "StrategicIconAux::mUnidentifiedColor offset must be 0xA8"
     );
