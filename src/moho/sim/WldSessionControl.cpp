@@ -13,6 +13,7 @@
 #include "moho/render/SkyDome.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
 #include "moho/sim/CWldMap.h"
+#include "moho/misc/StartupHelpers.h"
 #include "moho/sim/STIMap.h"
 
 namespace moho
@@ -607,6 +608,11 @@ namespace moho
             wldSession->mWldMap->mTerrainRes->mMap != nullptr
           ) {
             heights = wldSession->mWldMap->mTerrainRes->mMap->mHeightField.get();
+          }
+          // What a lockstep client does when its sim is made (Sim_Create_exxt's client half): the range rings' and
+          // vision circles' heights from the map, and those renderers' init. This client makes no sim.
+          if (heights != nullptr && sMapHeightsRenderHook != nullptr) {
+            sMapHeightsRenderHook(*heights);
           }
           // Plan WP2.6: what the loaded rules hold goes to the server before the driver says the game is loaded.
           const fa::string& gameMods = sessionInfo->mLaunchInfo->mGameMods;

@@ -1669,6 +1669,7 @@ namespace moho
 // Engine addition (dedicated-server plan WPL.4): set by the client before main
 // (moho/app/StartupClientHelpers.cpp); null in a headless build.
 moho::SimCreatedRenderHook moho::sSimCreatedRenderHook = nullptr;
+moho::MapHeightsRenderHook moho::sMapHeightsRenderHook = nullptr;
 moho::MovieManagerPresentHook moho::sMovieManagerPresent = nullptr;
 
 // Engine addition (dedicated-server plan WPL.4): the `graphics_Fidelity`

@@ -33,6 +33,7 @@ namespace LuaPlus
 
 namespace moho
 {
+  class CHeightField;
   class CMovieManager;
   class CScrLuaInitForm;
   class CScrLuaInitFormSet;
@@ -98,6 +99,13 @@ namespace moho
    */
   using SimCreatedRenderHook = void (*)(Sim& sim);
   extern SimCreatedRenderHook sSimCreatedRenderHook;
+  /**
+   * Engine addition, server mode: the same for a session with no sim of its own (a game on our server), from the
+   * session's map heights. Without it the range rings and the vision circles kept heights 0 and were drawn under
+   * the terrain. Set with `sSimCreatedRenderHook`; null in a headless build.
+   */
+  using MapHeightsRenderHook = void (*)(const CHeightField& heights);
+  extern MapHeightsRenderHook sMapHeightsRenderHook;
 
   /**
    * Engine addition (dedicated-server plan WPL.4): whether the client's movie

@@ -1626,12 +1626,12 @@ namespace
    * map-height lanes the range and vision renderers build their rings from,
    * and initializes the active viewport's range and vision renderers.
    */
-  void InitRenderersForCreatedSim(
-    moho::Sim& sim
+  void InitRenderersForMapHeights(
+    const moho::CHeightField& heights
   )
   {
     // Scan the terrain heightfield for its extreme 16-bit samples.
-    moho::CHeightField* const heightField = sim.mMapData->mHeightField.get();
+    const moho::CHeightField* const heightField = &heights;
     const std::int32_t sampleCount = heightField->height * heightField->width;
     const std::uint16_t* const samples = heightField->data;
 
@@ -1661,8 +1661,17 @@ namespace
     }
   }
 
+  void InitRenderersForCreatedSim(
+    moho::Sim& sim
+  )
+  {
+    InitRenderersForMapHeights(*sim.mMapData->mHeightField);
+  }
+
   [[maybe_unused]] const bool gSimCreatedRenderHookSet =
-    (moho::sSimCreatedRenderHook = &InitRenderersForCreatedSim, true);
+    (moho::sSimCreatedRenderHook = &InitRenderersForCreatedSim,
+     moho::sMapHeightsRenderHook = &InitRenderersForMapHeights,
+     true);
 
   /** MOV_GetDuration's `sMovieManager.get() != nullptr` (StartupHelpers.cpp). */
   bool MovieManagerPresent()
