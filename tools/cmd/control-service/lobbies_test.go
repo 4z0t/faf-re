@@ -315,7 +315,12 @@ func TestPlayerRequests(t *testing.T) {
 	e := newEnv(t, map[string]*fakeHost{"h": h}, envOpts{store: testStore(t)})
 	eventually(t, "host polled", func() bool { s, _ := e.s.reg.get("h").state(); return s.Reachable })
 	a := e.browser(uidPlayerA)
-	body := map[string]any{"map": "scmp_007", "seats": []any{map[string]any{"kind": "human"}, map[string]any{"kind": "ai", "ai": "rush"}}}
+	// One player against the AI is refused: our servers host players against players.
+	alone := map[string]any{"map": "scmp_007", "seats": []any{map[string]any{"kind": "human"}, map[string]any{"kind": "ai", "ai": "rush"}}}
+	if code, out := e.do(a, http.MethodPost, "/api/v1/requests", alone, nil); code != 400 || !strings.Contains(out["error"].(string), "2 or more players") {
+		t.Fatalf("one player and the AI: %d %v", code, out)
+	}
+	body := map[string]any{"map": "scmp_007", "seats": []any{map[string]any{"kind": "human"}, map[string]any{"kind": "human"}, map[string]any{"kind": "ai", "ai": "rush"}}}
 	if code, _ := e.do(a, http.MethodPost, "/api/v1/requests", body, nil); code != 409 {
 		t.Fatalf("player hosting off on every host: %d", code)
 	}

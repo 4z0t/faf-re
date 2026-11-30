@@ -1616,6 +1616,174 @@ end
 -- ---------------------------------------------------------------------------------------------------------------
 -- The host dialog.
 
+--- The players a game on our servers needs: players against players, not one player against the AI (the control
+--- service, the host and the game server check it too).
+kMinServerPlayers = 2
+
+local function Ordinal(n)
+    local tens = math.mod(n, 100)
+    local last = math.mod(n, 10)
+    local suffix = 'th'
+    if tens < 11 or tens > 13 then
+        suffix = ({ 'st', 'nd', 'rd' })[last] or 'th'
+    end
+    return n .. suffix
+end
+
+-- What a queued request waits for (the host's `waiting_for`), as the player reads it.
+local kWaitingFor = {
+    games = 'The server runs as many player games as it takes at once; yours starts when one ends.',
+    cores = 'The server waits for free CPU cores for your game.',
+    memory = 'The server waits for free memory for your game.',
+    network = 'The server waits for network room for your game.',
+    ports = 'The server waits for a free network port.',
+}
+
+--- The window that follows a request for a game on our servers after Create game: its place in the host's queue and
+--- what it waits for, the time waited, Cancel request and Hide (the online page's footer follows it on). It closes by
+--- itself once the game's lobby opens (the launcher joins it) and when the request is gone.
+function OpenWaitingBox(launcher, summary)
+    if launcher.waitingBox then
+        launcher.waitingBox:Destroy()
+        launcher.waitingBox = false
+    end
+    local cover = Modal(launcher.root, 540, 268)
+    local panel = cover.panel
+    launcher.waitingBox = cover
+    local asked = GetSystemTimeSeconds()
+
+    local head = Theme.Title(panel, 'Your game on our server', 18)
+    LayoutHelpers.AtLeftTopIn(head, panel, 26, 22)
+    local what = Theme.Cell(panel, 12, C.muted)
+    LayoutHelpers.AtLeftTopIn(what, panel, 26, 52)
+    LayoutHelpers.AtRightIn(what, panel, 26)
+    what:SetText(summary or '')
+    local big = Theme.Text(panel, 'Asking our server', 24, C.text, true)
+    LayoutHelpers.AtLeftTopIn(big, panel, 26, 86)
+    local loader = Theme.Loader(panel)
+    loader.Left:Set(function() return big.Right() + Scale(16) end)
+    loader.Top:Set(function() return big.Top() + math.floor((big.Height() - loader.Height()) / 2) end)
+    local detail = Theme.Paragraph(panel, 12, C.muted)
+    LayoutHelpers.AtLeftTopIn(detail, panel, 26, 132)
+    LayoutHelpers.AtRightIn(detail, panel, 26)
+    local elapsed = Theme.Cell(panel, 12, C.subtle)
+    LayoutHelpers.AtLeftIn(elapsed, panel, 26)
+    elapsed.Right:Set(function() return panel.Left() + Scale(220) end) -- a cell's width comes from both its edges
+    LayoutHelpers.AtBottomIn(elapsed, panel, 30)
+
+    local function Close()
+        if launcher.waitingBox == cover then
+            launcher.waitingBox = false
+        end
+        cover:Destroy()
+        launcher:SetHomeEscape()
+    end
+    local hide = Theme.Button(panel, 'Hide', Close, 'secondary', { width = 110 })
+    LayoutHelpers.AtRightIn(hide, panel, 26)
+    LayoutHelpers.AtBottomIn(hide, panel, 22)
+    local cancel = Theme.Button(panel, 'Cancel request', function()
+        launcher:CancelServerRequest()
+    end, 'secondary', { width = 160 })
+    cancel.Right:Set(function() return hide.Left() - Scale(12) end)
+    LayoutHelpers.AtBottomIn(cancel, panel, 22)
+    cover.cancelButton = cancel -- for the test walk
+
+    local shownText = {}
+    local function Say(control, key, text, color)
+        if (key == 'big' or key == 'detail') and shownText[key] ~= text and text ~= '' then
+            LOG('LAUNCHER: waiting window: ' .. text)
+        end
+        if control.lines then -- a paragraph: its colour goes with its text
+            if shownText[key] ~= text or shownText[key .. ' colour'] ~= color then
+                shownText[key], shownText[key .. ' colour'] = text, color
+                control:SetText(text, color)
+            end
+            return
+        end
+        if shownText[key] ~= text then
+            shownText[key] = text
+            Theme.SetText(control, text)
+        end
+        if color then
+            Theme.SetColor(control, color)
+        end
+    end
+    local function Update()
+        local request = rawget(_G, 'FafOnline_ServerRequest') and FafOnline_ServerRequest() or nil
+        local status = FafOnline_Status()
+        if not request or request.joined or status.match == 'preparing' or status.match == 'running' then
+            Close() -- gone, or its lobby opens: the launcher joins it
+            return
+        end
+        local over = request.state == 'ended' or request.state == 'refused' or request.state == 'cancelled' or
+            request.state == 'failed'
+        local waited = math.floor(GetSystemTimeSeconds() - asked)
+        Say(elapsed, 'elapsed', over and '' or
+            string.format('Waiting %d:%02d', math.floor(waited / 60), math.mod(waited, 60)))
+        Theme.SetVisible(loader, not over)
+        if over then
+            local title = ({ ended = 'Your game has ended', cancelled = 'Request cancelled',
+                refused = 'Our server refused the game', failed = 'The request failed' })[request.state]
+            Say(big, 'big', title, (request.state == 'refused' or request.state == 'failed') and C.bad or C.text)
+            Say(detail, 'detail', request.message or '', C.muted)
+            Theme.SetVisible(cancel, false)
+            hide:SetLabel('Close')
+            return
+        end
+        cancel:SetEnabled(not request.cancelling and request.state ~= 'game')
+        if request.cancelling then
+            Say(big, 'big', 'Cancelling', C.text)
+            Say(detail, 'detail', '', C.muted)
+        elseif request.state == 'queued' then
+            local position = request.position or 0
+            local place = 'In line'
+            if position == 1 then
+                place = 'Next in line'
+            elseif position > 1 then
+                place = Ordinal(position) .. ' in line'
+            end
+            Say(big, 'big', place, C.accent)
+            local ahead = ''
+            if position > 1 then
+                ahead = (position - 1) .. (position == 2 and ' request waits' or ' requests wait') .. ' ahead of yours. '
+            end
+            local why = kWaitingFor[request.waitingFor or ''] or
+                (position == 1 and 'It starts as soon as the server has room.' or '')
+            Say(detail, 'detail', ahead .. why, C.muted)
+        elseif request.state == 'starting' then
+            Say(big, 'big', 'Starting your game', C.accent)
+            Say(detail, 'detail', 'The server is starting the game; its lobby opens in a few seconds.', C.muted)
+        elseif request.state == 'lobby' or request.state == 'game' then
+            Say(big, 'big', 'Your game is ready', C.accent)
+            Say(detail, 'detail', 'Joining its lobby.', C.muted)
+        else
+            Say(big, 'big', 'Asking our server', C.text)
+            Say(detail, 'detail', '', C.muted)
+        end
+    end
+    -- Updated a few times a second on a control of its own (a hidden one gets no frames).
+    local ticker = Group(panel)
+    ticker:DisableHitTest()
+    LayoutHelpers.SetDimensions(ticker, 1, 1)
+    LayoutHelpers.AtLeftTopIn(ticker, panel, 0, 0)
+    local since = 1
+    ticker:SetNeedsFrameUpdate(true)
+    ticker.OnFrame = function(self, delta)
+        since = since + delta
+        if since >= 0.25 then
+            since = 0
+            local ok, err = pcall(Update)
+            if not ok then
+                WARN('LAUNCHER: the waiting window failed: ' .. tostring(err))
+                ticker:SetNeedsFrameUpdate(false)
+            end
+        end
+    end
+    Update()
+    import('/lua/ui/uimain.lua').SetEscapeHandler(Close)
+    return cover
+end
+
 local function MapFolder(scenarioPath)
     local _, _, folder = string.find(scenarioPath or '', '^/maps/([^/]+)/')
     return folder and string.lower(folder) or nil
@@ -1749,26 +1917,52 @@ local function OpenHostDialog(launcher)
         visChoices[i] = choice
     end
 
-    -- On our server: who takes the other seats (open ones for players to join, or the AI).
-    local seatsLabel = Label('Other seats', 144)
-    local otherSeats = 'human'
-    local seatChoices = {}
-    for i, entry in { { 'human', 'Open for players' }, { 'rush', 'AI (Rush)' } } do
-        local value = entry[1]
-        local choice = Theme.Choice(panel, entry[2], 166, function(self)
-            otherSeats = value
-            for _, other in seatChoices do
-                other.selected = other.value == value
-                other:Paint(false)
-            end
-        end)
-        choice.value = value
-        choice.selected = value == otherSeats
-        choice:Paint(false)
-        LayoutHelpers.AtLeftTopIn(choice, panel, 26 + (i - 1) * 174, 160)
-        seatChoices[i] = choice
+    -- On our server: how many of the map's start spots are players. Our servers host players against players, so 2
+    -- or more; the AI (Rush) takes the spots left. Remembered between dialogs (0: every spot a player).
+    local seatsLabel = Label('Players', 144)
+    local wantedPlayers = Prefs.GetFromCurrentProfile('fafre_server_players') or 0
+    local shownSpots = 0 -- the picked map's start spots (ShowMap, below)
+    local function PlayersOn(spots)
+        if wantedPlayers < kMinServerPlayers or wantedPlayers > spots then
+            return spots
+        end
+        return wantedPlayers
     end
-    cover.seatChoices = seatChoices -- for the test walk
+    local playersButton
+    local playersNote = Theme.Cell(panel, 11, C.subtle)
+    playersNote.Left:Set(function() return panel.Left() + Scale(204) end)
+    playersNote.Right:Set(function() return panel.Left() + Scale(366) end)
+    LayoutHelpers.AtTopIn(playersNote, panel, 168)
+    local function RefreshPlayers()
+        if shownSpots < kMinServerPlayers then
+            playersButton:SetLabel('Players')
+            Theme.SetText(playersNote, 'This map has ' .. shownSpots .. ' start spot' .. (shownSpots == 1 and '' or 's') ..
+                ': too few.')
+            Theme.SetColor(playersNote, C.warn)
+            return
+        end
+        local players = PlayersOn(shownSpots)
+        playersButton:SetLabel(players .. ' players')
+        Theme.SetText(playersNote, players < shownSpots and ('AI (Rush) takes the other ' .. (shownSpots - players)) or
+            'No AI')
+        Theme.SetColor(playersNote, C.subtle)
+    end
+    local function SetPlayers(players)
+        wantedPlayers = players >= shownSpots and 0 or players
+        Prefs.SetToCurrentProfile('fafre_server_players', wantedPlayers)
+        RefreshPlayers()
+    end
+    playersButton = Theme.Button(panel, 'Players', function()
+        local items = {}
+        for n = kMinServerPlayers, math.max(kMinServerPlayers, shownSpots) do
+            table.insert(items, { n .. ' players', key = n, color = n == PlayersOn(shownSpots) and C.accent or C.text })
+        end
+        Widgets.Dropdown(playersButton, items, function(item)
+            SetPlayers(item.key)
+        end, { width = 166 })
+    end, 'secondary', { width = 166, icon = 'chevronDown', size = 12 })
+    LayoutHelpers.AtLeftTopIn(playersButton, panel, 26, 160)
+    cover.SetPlayers = SetPlayers -- for the test walk
 
     local ratingLabel = Label('Rating range', 382)
     local minField = Theme.TextField(panel, 100, 'Any', nil, 5)
@@ -1785,10 +1979,7 @@ local function OpenHostDialog(launcher)
     for _, choice in visChoices do
         table.insert(fafOnly, choice)
     end
-    local serverOnly = { seatsLabel }
-    for _, choice in seatChoices do
-        table.insert(serverOnly, choice)
-    end
+    local serverOnly = { seatsLabel, playersButton, playersNote }
     ApplyWhere = function()
         local onServer = where == 'server'
         for _, control in fafOnly do
@@ -1920,6 +2111,8 @@ local function OpenHostDialog(launcher)
         if not item then
             return
         end
+        shownSpots = Facts(item.path).players
+        RefreshPlayers()
         frame:SetMap(item.folder)
         Theme.SetText(mapTitle, NameOf(item.path))
         local scenario = LocalScenario(item.folder)
@@ -2030,17 +2223,27 @@ local function OpenHostDialog(launcher)
         Prefs.SetToCurrentProfile('fafre_host_title', request.title)
         Prefs.SetToCurrentProfile('fafre_host_map', map.path)
         if where == 'server' then
+            local spots = Facts(map.path).players
+            if spots < kMinServerPlayers then
+                errorText:SetText('Games on our servers are for ' .. kMinServerPlayers ..
+                    ' or more players; pick a map with more start spots.')
+                return
+            end
+            local players = PlayersOn(spots)
             local seats = {}
-            for i = 2, math.max(2, Facts(map.path).players) do
-                table.insert(seats, otherSeats)
+            for i = 2, spots do
+                table.insert(seats, i <= players and 'human' or 'rush')
             end
             local ok, why = launcher:RequestServerGame({ map = map.folder, seats = seats })
             if not ok then
                 errorText:SetText(tostring(why))
                 return
             end
-            LOG('LAUNCHER: asked our server for ' .. map.folder .. ' with ' .. table.getn(seats) .. ' other seats')
+            LOG('LAUNCHER: asked our server for ' .. map.folder .. ' with ' .. players .. ' players and ' ..
+                (spots - players) .. ' AI')
             Close()
+            OpenWaitingBox(launcher, NameOf(map.path) .. '  -  ' .. players .. ' players' ..
+                (players < spots and (', ' .. (spots - players) .. ' AI') or ''))
             launcher:Refresh()
             return
         end
@@ -4663,7 +4866,7 @@ function TestServerHost(map)
     end
     if not cover.testFilled then
         cover.whereChoices[2].onPick(cover.whereChoices[2])
-        cover.seatChoices[2].onPick(cover.seatChoices[2])
+        cover.SetPlayers(kMinServerPlayers)
         if not cover.PickMap(map) then
             LOG('LAUNCHER TEST: no map ' .. tostring(map) .. ' in the dialog')
             testServerAsked = true
@@ -4674,7 +4877,7 @@ function TestServerHost(map)
         return
     end
     testServerAsked = true
-    LOG('LAUNCHER TEST: Create game on our server, ' .. map .. ', AI seats')
+    LOG('LAUNCHER TEST: Create game on our server, ' .. map .. ', ' .. kMinServerPlayers .. ' players, AI seats')
     cover.createButton.onClick(cover.createButton)
 end
 

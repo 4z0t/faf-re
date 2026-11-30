@@ -2,6 +2,7 @@
 
 #if FAF_SERVER_MODE
 
+#include <chrono>
 #include <cstdlib>
 #include <exception>
 #include <initializer_list>
@@ -150,6 +151,9 @@ namespace
     void PullTask();
 
   private:
+    /** FAF_SERVER_TEST_LOBBY (a test hook, unset for players): the lobby and the game played unattended. */
+    void TestLobby();
+
     void Apply(const SLobbySignal& signal);
     /** Plan WP2.8, WPR.55: the server's `LaunchInfo` makes the session: this client's launch comes from it alone. */
     void Launch(const std::vector<std::uint8_t>& message);
@@ -163,7 +167,76 @@ namespace
     bool mLostSaid = false;
     bool mLaunched = false;
     bool mLobbyToldLauncher = false; // plan WP12.2: `GameState Lobby` once, as CGpgNetInterface::CreateLobby says it
+    // TestLobby's clock: when the lobby was made, the last press, and when the game's session was first seen.
+    std::chrono::steady_clock::time_point mTestLobbyAt{};
+    std::chrono::steady_clock::time_point mTestPressAt{};
+    std::chrono::steady_clock::time_point mTestGameAt{};
+    bool mTestQuit = false;
   };
+
+  /**
+   * FAF_SERVER_TEST_LOBBY=<launch after s>:<leave after s> (a test hook, unset for players): a game started with
+   * /connectserver plays its server lobby unattended. A joining player presses Ready every 3 s; the hosting player
+   * presses Launch from <launch after> seconds on, every 10 s while the server refuses it (it does while too few
+   * players are in); <leave after> seconds into the game it quits. Each press is logged.
+   */
+  void CServerLobbyTask::TestLobby()
+  {
+    static const std::string setting = [] {
+      const char* const value = std::getenv("FAF_SERVER_TEST_LOBBY");
+      return std::string(value != nullptr ? value : "");
+    }();
+    if (setting.empty() || mTestQuit) {
+      return;
+    }
+    const std::size_t colon = setting.find(':');
+    const double launchAfter = std::atof(setting.substr(0, colon).c_str());
+    const double leaveAfter = colon == std::string::npos ? 60.0 : std::atof(setting.substr(colon + 1).c_str());
+    const auto now = std::chrono::steady_clock::now();
+    const auto seconds = [now](const std::chrono::steady_clock::time_point since) {
+      return std::chrono::duration<double>(now - since).count();
+    };
+    LuaPlus::LuaState* const state = moho::USER_GetLuaState();
+    if (state == nullptr) {
+      return;
+    }
+    if (mLaunched) {
+      if (moho::WLD_GetActiveSession() == nullptr) {
+        return;
+      }
+      if (mTestGameAt == std::chrono::steady_clock::time_point{}) {
+        mTestGameAt = now;
+        gpg::Logf("SERVER LOBBY TEST: the game's session runs; leaving after %.0f s", leaveAfter);
+      } else if (seconds(mTestGameAt) >= leaveAfter) {
+        mTestQuit = true;
+        gpg::Logf("SERVER LOBBY TEST: leaving the game (ExitApplication)");
+        (void)moho::SCR_LuaDoString("ExitApplication()", state);
+      }
+      return;
+    }
+    if (mLobby == nullptr) {
+      return;
+    }
+    if (mTestLobbyAt == std::chrono::steady_clock::time_point{}) {
+      mTestLobbyAt = now;
+      mTestPressAt = now;
+      return;
+    }
+    const bool host = mHostUid == faf::remote::ServerSessionUid();
+    if (host ? (seconds(mTestLobbyAt) < launchAfter || seconds(mTestPressAt) < 10.0) : seconds(mTestPressAt) < 3.0) {
+      return;
+    }
+    mTestPressAt = now;
+    (void)moho::SCR_LuaDoString(
+      host ? "local lobby = __modules and __modules['/lua/ui/lobby/lobby.lua'] "
+             "LOG('SERVER LOBBY TEST: Launch pressed: ' .. tostring(lobby and lobby.FafReTestPressLaunch and "
+             "lobby.FafReTestPressLaunch()))"
+           : "local lobby = __modules and __modules['/lua/ui/lobby/lobby.lua'] "
+             "local ready = lobby and lobby.FafReTestReady and lobby.FafReTestReady() "
+             "if ready == 'pressed' then LOG('SERVER LOBBY TEST: Ready pressed') end",
+      state
+    );
+  }
 
   void CServerLobbyTask::PullTask()
   {
@@ -193,6 +266,7 @@ namespace
     if (mLaunched) {
       faf::remote::KeepServerSessionAlive(); // the map loads; the driver reads the channel once the session runs
     }
+    TestLobby();
     if (mLobby == nullptr && !mLostSaid && !mLaunched && !faf::remote::ServerSessionUp()) {
       mLostSaid = true;
       gpg::Logf("SERVER LOBBY: the channel to the server is gone before the lobby started.");

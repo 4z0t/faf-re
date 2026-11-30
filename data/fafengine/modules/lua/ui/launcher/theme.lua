@@ -530,6 +530,9 @@ function Button(parent, label, onClick, kind, opts)
         if self.enabled ~= enabled then
             self.enabled = enabled
             Paint(false)
+            if enabled and self.onDisabledHover then
+                self.onDisabledHover(false) -- a tip saying why it was greyed goes with the grey
+            end
         end
     end
     button.Paint = function(self, over)
@@ -553,6 +556,12 @@ function Button(parent, label, onClick, kind, opts)
     button.onClick = onClick -- what a click runs (the launcher's test walk presses buttons with it)
     HitArea(button, function(self, event)
         if not button.enabled then
+            -- A greyed button can still say why (onDisabledHover(true) on enter, (false) on exit), as a choice does.
+            if button.onDisabledHover and event.Type == 'MouseEnter' then
+                button.onDisabledHover(true)
+            elseif button.onDisabledHover and event.Type == 'MouseExit' then
+                button.onDisabledHover(false)
+            end
             return false
         end
         if event.Type == 'MouseEnter' then

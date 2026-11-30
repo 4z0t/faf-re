@@ -366,6 +366,7 @@ namespace
     std::string state = "sending"; ///< sending, queued, starting, lobby, game, ended, refused, cancelled, failed
     std::string message;           ///< the service's or host's reason, or why the job failed
     int position = 0;              ///< in the host's queue, 1 is next
+    std::string waitingFor;        ///< while queued: games, cores, memory, network or ports; empty: it starts next
     std::string ref;               ///< <host>/<id>
     std::string lobbyKey;          ///< <host>/<lobby id> once it has one
     std::string join;              ///< the player's join line
@@ -2624,6 +2625,7 @@ namespace
     job.position =
       position != nullptr && position->kind == JsonNode::Kind::Number ? static_cast<int>(position->number) : 0;
     job.message = record.String("reason");
+    job.waitingFor = record.String("waiting_for");
     const JsonNode* const lobby = record.Get("lobby");
     if (lobby == nullptr || lobby->kind != JsonNode::Kind::Object) {
       return;
@@ -2709,6 +2711,11 @@ namespace
       }
     }
     lua_pop(L, 1);
+    // Our servers host players against players: another seat must be a player's (the AI may fill the rest). The
+    // control service and the host refuse it too; this says so before asking.
+    if (std::find(request.otherSeats.begin(), request.otherSeats.end(), "human") == request.otherSeats.end()) {
+      return fail("games on our servers are for 2 or more players: make another seat a player (AI may fill the rest)");
+    }
     lua_pushstring(L, "options");
     lua_gettable(L, 1);
     if (lua_istable(L, -1)) {
@@ -2826,8 +2833,8 @@ namespace
   }
 
   /**
-   * table FafOnline_ServerRequest(): the player's request (state, message, position, ref, lobbyKey, ready: its lobby
-   * has the player's seat to join, service), or nil without one.
+   * table FafOnline_ServerRequest(): the player's request (state, message, position, waitingFor, ref, lobbyKey, ready:
+   * its lobby has the player's seat to join, service), or nil without one.
    */
   int ServerRequestBody(
     lua_State* const L
@@ -2843,6 +2850,7 @@ namespace
     SetField(L, "state", job.state);
     SetField(L, "message", job.message);
     SetField(L, "position", static_cast<double>(job.position));
+    SetField(L, "waitingFor", job.waitingFor);
     SetField(L, "ref", job.ref);
     SetField(L, "lobbyKey", job.lobbyKey);
     SetField(L, "service", job.service);

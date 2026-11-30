@@ -676,6 +676,9 @@ namespace
     std::optional<int> gameVersion; // plan WP15.1: the FAF game version the match is for (`/lua/version.lua`)
     // Plan WPR.8: the download each player needs, KB/s, published with the match (WPR.7's measured rates).
     std::optional<double> minConnectionKBps;
+    // A player-hosted game on our servers is for players against players: the host's Launch is refused while fewer
+    // of the match's players are in the lobby, and a lobby whose time runs out with fewer ends with no game.
+    std::optional<int> minPlayers;
   };
 
   [[nodiscard]] std::expected<void, std::string> ReadMatchRules(
@@ -728,6 +731,15 @@ namespace
         return std::unexpected("MatchRules.MinConnectionKBps is the download each player needs, KB/s, above 0");
       }
       matchRules.minConnectionKBps = value.GetNumber();
+    }
+    if (const LuaPlus::LuaObject value = table["MinPlayers"]; !value.IsNil()) {
+      if (
+        !value.IsNumber() || value.GetNumber() < 1.0 || value.GetNumber() > 16.0 ||
+        value.GetNumber() != static_cast<double>(static_cast<int>(value.GetNumber()))
+      ) {
+        return std::unexpected("MatchRules.MinPlayers is how many players the game needs in the lobby, 1 to 16");
+      }
+      matchRules.minPlayers = static_cast<int>(value.GetNumber());
     }
     if (const LuaPlus::LuaObject version = table["GameVersion"]; !version.IsNil()) {
       // A number, or the text FAF's `GetVersion()` returns ("3839").
@@ -1856,6 +1868,9 @@ namespace
         if (startWhenReadySeconds > 0.0) {
           Say("Lobby: the game starts %.0f s after every player is ready", startWhenReadySeconds);
         }
+        if (matchRules.minPlayers) {
+          Say("Lobby: the game needs at least %d players in the lobby (MatchRules.MinPlayers)", *matchRules.minPlayers);
+        }
         if (matchRules.minConnectionKBps) {
           Say(
             "Lobby: each player needs at least %.0f KB/s (%.1f Mbit/s) down (MatchRules.MinConnectionKBps)",
@@ -1911,7 +1926,13 @@ namespace
             }
             LuaPlus::LuaObject requested;
             std::string refusal;
-            if (!DecodeLaunchConfig(state, bytes, config, requested)) {
+            // First the plainest reason a player can act on: too few players in the lobby.
+            if (
+              const int in = static_cast<int>(signaller.InLobby()); matchRules.minPlayers && in < *matchRules.minPlayers
+            ) {
+              refusal = "the game needs at least " + std::to_string(*matchRules.minPlayers) +
+                " players in the lobby; " + std::to_string(in) + (in == 1 ? " is" : " are") + " in";
+            } else if (!DecodeLaunchConfig(state, bytes, config, requested)) {
               refusal = "the launch couldn't be read";
             } else {
               refusal = faf::server::CheckLaunch(ReadLaunchFacts(requested), matchFacts);
@@ -2248,6 +2269,21 @@ namespace
           std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
         net->CloseLobby();
+        // The lobby's time ran out short of players: no game (an operator's force start still starts it).
+        if (
+          const int in = static_cast<int>(signaller.InLobby());
+          !launched && !everyoneLeftLobby && gStopSignal == 0 && matchRules.minPlayers && in < *matchRules.minPlayers
+        ) {
+          end.stoppedBy = "too few players";
+          Say(
+            "Lobby: the time to start ran out with %d of the %d players the game needs; no game",
+            in,
+            *matchRules.minPlayers
+          );
+          controlEvent("ended", "\"reason\":\"too few players\"");
+          WriteResult(resultPath, end);
+          return kExitEnded;
+        }
         if (everyoneLeftLobby) {
           end.stoppedBy = "every player left";
           Say("Lobby: every player left before the game; no game");
