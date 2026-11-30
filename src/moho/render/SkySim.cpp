@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 #include "gpg/core/utils/Logging.h"
 #include "gpg/gal/Device.hpp"
@@ -29,6 +30,7 @@ namespace moho
   float ren_CloudsCoverage = 0.45f;
   float ren_CloudsDensity = 12.0f;
   int ren_CloudsSteps = 48;
+  int ren_CloudsHalf = 1;
 
   namespace
   {
@@ -67,6 +69,12 @@ namespace moho
       "ren_SkySimDecals",
       "ren_SkySim: 1 (the default) still draws the map's sky decals over the computed sky, 0 leaves them out.",
       &ren_SkySimDecals
+    );
+    TConVar<int> gTConVar_ren_CloudsHalf(
+      "ren_CloudsHalf",
+      "ren_Clouds: 1 (the default) marches the clouds at half resolution and blends them up (a quarter of the cost), "
+      "0 marches every pixel.",
+      &ren_CloudsHalf
     );
     TConVar<float> gTConVar_ren_CloudsCoverage(
       "ren_CloudsCoverage",
@@ -173,6 +181,12 @@ namespace moho
         draw.blend = gpg::gal::GpuBlend::AlphaBlend;
         draw.colorWriteMask = 0x07U; // the glow under a cloud stays: the bloom of a sun behind thin cloud
         mCloudsProgram = device->CreateGpuProgram(draw);
+        draw.name = "SkySimCloudsUp";
+        draw.pixelEntry = "CloudsUpPS";
+        mCloudsUpProgram = device->CreateGpuProgram(draw);
+        compute.name = "SkySimCloudsHalf";
+        compute.computeEntry = "CloudsHalfCS";
+        mCloudsHalfProgram = device->CreateGpuProgram(compute);
 
         const auto table = [&](const char* name, const std::uint32_t elements) {
           gpg::gal::GpuBufferDesc desc{};
@@ -335,6 +349,50 @@ namespace moho
       return false;
     }
     const gpg::gal::RenderProfileScope profile("SkySimClouds"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
+    SkySimConstants constants{};
+    std::memcpy(static_cast<void*>(&constants), mLastConstants.data(), sizeof(constants));
+    const auto halfWidth = static_cast<std::uint32_t>(std::ceil(constants.viewRect[2] * 0.5f));
+    const auto halfHeight = static_cast<std::uint32_t>(std::ceil(constants.viewRect[3] * 0.5f));
+    if (
+      ren_CloudsHalf != 0 && mCloudsHalfProgram != nullptr && mCloudsUpProgram != nullptr && halfWidth > 0U &&
+      halfHeight > 0U
+    ) {
+      const std::uint32_t needed = halfWidth * halfHeight;
+      if (mCloudTerms == nullptr || needed > mCloudTermsCapacity) {
+        gpg::gal::GpuBufferDesc desc{};
+        desc.name = "SkySimCloudTerms";
+        desc.stride = 4U * sizeof(float);
+        desc.capacity = needed;
+        desc.shaderWrite = true;
+        mCloudTerms = mDevice->CreateGpuBuffer(desc);
+        mCloudTermsCapacity = mCloudTerms != nullptr ? needed : 0U;
+      }
+      if (mCloudTerms != nullptr) {
+        gpg::gal::GpuDispatch march{};
+        march.program = mCloudsHalfProgram.get();
+        march.bindings.constants = mLastConstants.data();
+        march.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
+        march.bindings.readBuffers[0] = mTransmittance.get();
+        march.bindings.readBuffers[2] = mSkyView.get();
+        march.bindings.readBuffers[3] = mNoise.get();
+        march.bindings.writeBuffers[0] = mCloudTerms.get();
+        march.groupsX = (halfWidth + 7U) / 8U;
+        march.groupsY = (halfHeight + 7U) / 8U;
+        mDevice->DispatchGpuProgram(march);
+
+        gpg::gal::GpuDrawCall up{};
+        up.program = mCloudsUpProgram.get();
+        up.bindings.constants = mLastConstants.data();
+        up.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
+        up.bindings.readBuffers[0] = mTransmittance.get();
+        up.bindings.readBuffers[1] = mCloudTerms.get();
+        up.bindings.readBuffers[2] = mSkyView.get();
+        up.vertexCountPerInstance = 3U;
+        up.instanceCount = 1U;
+        mDevice->DrawGpuProgram(up);
+        return true;
+      }
+    }
     gpg::gal::GpuDrawCall draw{};
     draw.program = mCloudsProgram.get();
     draw.bindings.constants = mLastConstants.data();

@@ -28,6 +28,7 @@ namespace moho
 
   extern int ren_SkySim;
   extern int ren_Clouds;
+  extern int ren_CloudsHalf;
   extern int ren_SkySimDecals;
 
   class SkySim
@@ -61,6 +62,10 @@ namespace moho
     std::shared_ptr<gpg::gal::GpuProgram> mSkyProgram;
     std::shared_ptr<gpg::gal::GpuProgram> mNoiseProgram;
     std::shared_ptr<gpg::gal::GpuProgram> mCloudsProgram;
+    std::shared_ptr<gpg::gal::GpuProgram> mCloudsHalfProgram; // ren_CloudsHalf: the march
+    std::shared_ptr<gpg::gal::GpuProgram> mCloudsUpProgram;   // and the blend up
+    std::shared_ptr<gpg::gal::GpuBuffer> mCloudTerms;
+    std::uint32_t mCloudTermsCapacity = 0U;
     std::vector<std::uint8_t> mLastConstants; // the last Render's constants, for RenderClouds
     std::shared_ptr<gpg::gal::GpuBuffer> mTransmittance;
     std::shared_ptr<gpg::gal::GpuBuffer> mMultiScatter;

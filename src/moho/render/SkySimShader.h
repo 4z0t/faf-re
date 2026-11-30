@@ -581,5 +581,49 @@ float4 CloudsPS(float4 position : SV_Position) : SV_Target
     }
     return float4(Encode(clouds.rgb / opacity), opacity);
 }
+
+// ren_CloudsHalf: the clouds for every second pixel across and down (u0: {light, light let through} per sample),
+// marched from the centre of each 2x2 block, then blended up by `CloudsUpPS` with a bilinear read. The clouds are
+// soft, so a quarter of the samples look the same and cost a quarter.
+[numthreads(8, 8, 1)]
+void CloudsHalfCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 size = uint2((uint)ceil(ViewRect.z * 0.5), (uint)ceil(ViewRect.w * 0.5));
+    if (id.x >= size.x || id.y >= size.y) {
+        return;
+    }
+    const float4 position = float4(ViewRect.xy + float2(id.xy) * 2.0 + 0.5, 0.0, 1.0);
+    const SkyLook look = LookAt(position);
+    // The dither runs over the samples themselves, so the blend up averages it out.
+    Out0[id.y * size.x + id.x] = MarchClouds(look.dir, look.sun, look.sunLight, look.ambient, float2(id.xy));
+}
+
+// The half-resolution clouds (t1 here) blended over the sky: a soft 4x4 filter round the pixel's place among the
+// samples (a Gaussian of about one sample), which also averages out the march's ordered dither.
+float4 CloudsUpPS(float4 position : SV_Position) : SV_Target
+{
+    const uint2 size = uint2((uint)ceil(ViewRect.z * 0.5), (uint)ceil(ViewRect.w * 0.5));
+    const float2 at = (floor(position.xy) - ViewRect.xy) * 0.5;
+    const int2 base = int2(floor(at));
+    float4 sum = 0.0;
+    float weight = 0.0;
+    [unroll]
+    for (int y = -1; y <= 2; ++y) {
+        [unroll]
+        for (int x = -1; x <= 2; ++x) {
+            const int2 cell = clamp(base + int2(x, y), int2(0, 0), int2(size) - 1);
+            const float2 d = at - float2(base + int2(x, y));
+            const float w = exp(-0.7 * dot(d, d));
+            sum += MultiScatterTable[cell.y * size.x + cell.x] * w;
+            weight += w;
+        }
+    }
+    const float4 clouds = sum / weight;
+    const float opacity = 1.0 - clouds.w;
+    if (opacity <= 1.0e-3) {
+        discard;
+    }
+    return float4(Encode(clouds.rgb / opacity), opacity);
+}
 )hlsl";
 } // namespace moho
