@@ -6,7 +6,7 @@
 
 import { ApiError, type Lobby, type Seat, type ServerApi, type ServerEvent, type Status } from "../api.ts";
 import { renderArmies } from "../armies.ts";
-import type { ServiceLobby } from "../control.ts";
+import { canOrganise, type FafProfile, type ServiceLobby } from "../control.ts";
 import { byId, clock, fill, h, icon, initials, isNumber, type Child } from "../dom.ts";
 import { countryFlag } from "../flags.ts";
 import { CATEGORIES, eventItem, kindOf, type Category, type EventContext } from "../events.ts";
@@ -177,6 +177,37 @@ function seatState(seat: Seat, phase: string): SeatState {
   return { key: "here", label: "Here", tone: "ok" };
 }
 
+// Players' FAF profiles from the control service (admins and organisers): each asked once per page; null when the
+// service has none (the player hasn't used it since it started) or the viewer may not read it.
+const profiles = new Map<number, FafProfile | null>();
+
+function profileLine(uid: number): Child {
+  const api = service.api;
+  if (api === null || uid <= 0 || !canOrganise(service.me, "")) return null;
+  if (!profiles.has(uid)) {
+    profiles.set(uid, null);
+    void api.player(uid).then(
+      (profile) => {
+        profiles.set(uid, profile);
+        const status = lastStatus;
+        if (status !== null) renderSeats(status);
+      },
+      () => undefined,
+    );
+    return null;
+  }
+  const profile = profiles.get(uid);
+  if (profile === null || profile === undefined) return null;
+  const year = typeof profile.since === "string" && profile.since.length >= 4 ? profile.since.slice(0, 4) : "";
+  const parts = profile.ratings
+    .slice()
+    .sort((a, b) => b.games - a.games)
+    .slice(0, 3)
+    .map((r) => `${r.leaderboard.replace(/_/g, " ")} ${Math.round(r.rating)} (${r.games} games)`);
+  const text = [`FAF ${profile.login}`, year !== "" ? `since ${year}` : "", ...parts].filter((part) => part !== "").join(" · ");
+  return h("span", { class: "seat-profile dim small", title: `FAF profile, read ${profile.fetched}` }, text);
+}
+
 function pingTone(ping: number): string {
   return ping <= 80 ? "ok" : ping <= 160 ? "warn" : "bad";
 }
@@ -222,6 +253,7 @@ function seatContent(seat: Seat, status: Status): Child[] {
     ),
     h("span", { class: "chips" }, ...chips),
     h("span", { class: "facts" }, ...facts),
+    profileLine(seat.uid),
   ];
 }
 

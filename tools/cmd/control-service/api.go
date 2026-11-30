@@ -31,6 +31,10 @@ type server struct {
 	// names: the FAF names of access tokens' users (accessName).
 	namesMu sync.Mutex
 	names   map[int]accessNameEntry
+
+	// profiles: players' FAF profiles, read with their own access tokens (profiles.go).
+	profilesMu sync.Mutex
+	profiles   map[int]profileEntry
 }
 
 type accessNameEntry struct {
@@ -138,6 +142,7 @@ func (s *server) authenticate(r *http.Request) (Principal, error) {
 		if err != nil {
 			return Principal{}, fmt.Errorf("%w: %v", errSignIn, err)
 		}
+		s.noteProfile(uid, bearer)
 		return cfg.principal(uid, s.accessName(r.Context(), uid, bearer), "access_token"), nil
 	}
 	c, err := r.Cookie(sessionCookie)
@@ -248,6 +253,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case strings.HasPrefix(rest, "requests/"):
 		s.requestRoute(w, r, who, strings.TrimPrefix(rest, "requests/"))
+	case strings.HasPrefix(rest, "players/") && r.Method == http.MethodGet:
+		s.playerRoute(w, cfg, who, strings.TrimPrefix(rest, "players/"))
 	case rest == "admin/reload" && r.Method == http.MethodPost:
 		if !who.Admin {
 			fail(w, http.StatusForbidden, errForbidden)
