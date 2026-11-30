@@ -123,13 +123,13 @@ namespace faf::remote
     SServerConnectRequest& request
   )
   {
-    // The session's channel takes an IPv4 or IPv6 address and port (`StartServerSession`); a name isn't looked up.
+    // The session's channel takes an IPv4 or IPv6 address and port, or a host name and port that `StartServerSession`
+    // looks up when it opens the channel; here only the text is checked.
     const std::string endpointText(endpoint);
-    net::SEndpoint parsed;
-    if (!net::ParseEndpoint(endpointText, parsed)) {
+    if (!net::IsEndpointText(endpointText)) {
       return std::unexpected(
-        "The game server's address must be an IPv4 address and port (a.b.c.d:port) or an IPv6 address in "
-        "brackets and port ([address]:port): \"" +
+        "The game server's address must be an IPv4 address and port (a.b.c.d:port), an IPv6 address in brackets "
+        "and port ([address]:port) or a host name and port (name:port): \"" +
         endpointText + "\"."
       );
     }
@@ -143,8 +143,15 @@ namespace faf::remote
       return std::unexpected("The player's id for the game server must be above 0, not " + std::to_string(uid) + ".");
     }
     request.endpoint = endpointText;
-    request.address = parsed.address;
-    request.port = parsed.port;
+    // A host name leaves the address empty until the channel opens; its port is the text's.
+    net::SEndpoint parsed;
+    if (net::ParseEndpoint(endpointText, parsed)) {
+      request.address = parsed.address;
+      request.port = parsed.port;
+    } else {
+      request.address = {};
+      request.port = static_cast<std::uint16_t>(std::atoi(endpointText.c_str() + endpointText.rfind(':') + 1u));
+    }
     request.token.assign(token);
     request.uid = uid;
     return {};
@@ -406,13 +413,16 @@ namespace faf::remote
       const SServerConnectRequest& request
     )
     {
-      net::SEndpoint server;
-      if (!net::ParseEndpoint(request.endpoint, server)) {
-        return "The game server's address must be an IPv4 address and port (a.b.c.d:port) or an IPv6 address in "
-               "brackets and port ([address]:port): \"" +
-          request.endpoint + "\".";
+      // A host name is looked up here, once per join (the system's resolver, blocking: a LAN or cached answer is
+      // quick).
+      const auto server = net::ResolveEndpoint(request.endpoint);
+      if (!server) {
+        return "Can't find the game server " + request.endpoint + ": " + server.error() + ".";
       }
-      sSession = std::make_unique<SServerSession>(request.uid, net::MakeToken(request.token), server);
+      if (server->Text() != request.endpoint) {
+        gpg::Logf("server session: %s is %s", request.endpoint.c_str(), server->Text().c_str());
+      }
+      sSession = std::make_unique<SServerSession>(request.uid, net::MakeToken(request.token), *server);
       // FAF_SERVER_LOCAL_ADDRESS (a test hook, unset for players): the client's socket on that one address (IPv4, or
       // IPv6 in brackets) instead of every address, for a test machine that drops what any-address sockets send.
       net::SEndpoint local;

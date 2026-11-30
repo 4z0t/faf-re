@@ -49,9 +49,9 @@ namespace faf::remote
 
   /**
    * Plan WP12.2: one connection string's parts, as a launcher hands them over (the switches, or GPGNet's
-   * `JoinServer address token uid`), checked as the switches are: an IPv4 `a.b.c.d:port` or an IPv6 `[address]:port`, a
-   * token of 1 to 1024 printable characters without spaces, a uid above 0. The error says what is wrong; the token
-   * never appears in it.
+   * `JoinServer address token uid`), checked as the switches are: an IPv4 `a.b.c.d:port`, an IPv6 `[address]:port` or
+   * a host name `name:port` (looked up when the session's channel opens), a token of 1 to 1024 printable characters
+   * without spaces, a uid above 0. The error says what is wrong; the token never appears in it.
    */
   [[nodiscard]] std::expected<void, std::string> MakeServerConnectRequest(
     std::string_view endpoint,

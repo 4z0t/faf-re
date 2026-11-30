@@ -99,10 +99,16 @@ namespace
   }
 
   /**
+   * Our own control service, the one this build lists when control-services.txt doesn't exist. It may serve one
+   * network only for now: until it answers once it stays out of sight (ControlServiceClient::SetQuietUntilLive).
+   */
+  constexpr const char* kBuiltInControlService = "https://scfare.draiget.dev";
+
+  /**
    * Our control services (docs/CONTROL_SERVICE.md) whose lobbies the launcher lists beside FAF's games: one address
-   * per line in control-services.txt in DataFolder() ('#' starts a comment), and FAF_ONLINE_CONTROL (a test hook,
-   * comma-separated). None by default. The player's FAF access token goes to each of them, so the list is a file Lua
-   * can't write: a UI mod can't send the token elsewhere.
+   * per line in control-services.txt in DataFolder() ('#' starts a comment), else kBuiltInControlService; then
+   * FAF_ONLINE_CONTROL (a test hook, comma-separated). An empty file lists none. The player's FAF access token goes
+   * to each of them, so the list is a file Lua can't write: a UI mod can't send the token elsewhere.
    */
   std::vector<std::string> ControlServiceAddresses()
   {
@@ -128,8 +134,12 @@ namespace
       }
     };
     std::ifstream in(DataFolder() / "control-services.txt");
-    for (std::string line; std::getline(in, line);) {
-      add(line);
+    if (in.is_open()) {
+      for (std::string line; std::getline(in, line);) {
+        add(line);
+      }
+    } else {
+      add(kBuiltInControlService);
     }
     if (const char* const test = std::getenv("FAF_ONLINE_CONTROL"); test != nullptr) {
       std::string all = test;
@@ -946,6 +956,34 @@ namespace
 
   const char* ControlStateName(ControlServiceClient::State state);
 
+  /** The control services the player is shown: all but a quiet one that hasn't answered yet. */
+  [[nodiscard]] std::vector<ControlServiceClient*> ShownControls(
+    const Service& s
+  )
+  {
+    std::vector<ControlServiceClient*> shown;
+    for (const auto& control : s.controls) {
+      if (control->GetState() != ControlServiceClient::State::Unavailable) {
+        shown.push_back(control.get());
+      }
+    }
+    return shown;
+  }
+
+  /** The one a request for a game goes to: the first that is live, else the first shown; null when none is. */
+  [[nodiscard]] ControlServiceClient* RequestControl(
+    const Service& s
+  )
+  {
+    const std::vector<ControlServiceClient*> shown = ShownControls(s);
+    for (ControlServiceClient* const control : shown) {
+      if (control->GetState() == ControlServiceClient::State::Live) {
+        return control;
+      }
+    }
+    return shown.empty() ? nullptr : shown.front();
+  }
+
   /** Hands the sign-in page to the browser on a thread of its own and logs how that went (the page holds the code). */
   void OpenSignInPage(
     Service& s
@@ -1006,9 +1044,11 @@ namespace
     SetBool(L, "serverGame", s.serverGame && s.match != MatchState::Idle);
     SetField(L, "loadedMod", LoadedFeaturedMod(s));
     // Our control services: how many, and the worst state among them (off, connecting, failed, live).
-    std::string servers = s.controls.empty() ? "none" : "live";
+    // A quiet one not reached yet counts as none (ShownControls).
+    const std::vector<ControlServiceClient*> shown = ShownControls(s);
+    std::string servers = shown.empty() ? "none" : "live";
     std::string serversMessage;
-    for (const auto& control : s.controls) {
+    for (const ControlServiceClient* const control : shown) {
       const auto state = control->GetState();
       if (state != ControlServiceClient::State::Live) {
         servers = ControlStateName(state);
@@ -1017,7 +1057,7 @@ namespace
     }
     SetField(L, "servers", servers);
     SetField(L, "serversMessage", serversMessage);
-    SetField(L, "serverCount", static_cast<double>(s.controls.size()));
+    SetField(L, "serverCount", static_cast<double>(shown.size()));
     return 1;
   }
 
@@ -2287,6 +2327,8 @@ namespace
       return "live";
     case ControlServiceClient::State::Failed:
       return "failed";
+    case ControlServiceClient::State::Unavailable:
+      return "off";
     }
     return "off";
   }
@@ -2635,8 +2677,9 @@ namespace
     if (std::string why = ServerJoinUnavailable(); !why.empty()) {
       return fail(why);
     }
-    if (s.controls.empty()) {
-      return fail("no control service of ours is set up (control-services.txt)");
+    ControlServiceClient* const target = RequestControl(s);
+    if (target == nullptr) {
+      return fail("no control service of ours is set up or reached (control-services.txt)");
     }
     if (gServerRequest && !gServerRequest->done.load()) {
       return fail("a request of yours is still on its way: cancel it first");
@@ -2688,7 +2731,7 @@ namespace
       gServerRequest->worker.join(); // done: it has returned
     }
     auto job = std::make_shared<ServerRequestJob>();
-    job->service = s.controls.front()->Address();
+    job->service = target->Address();
     const std::string myUid = s.haveMe ? s.me.id : std::string();
     auto client =
       std::make_shared<ControlServiceClient>(job->service, std::string("faf-re-client/") + gpg::diag::BuildVersion());
@@ -3382,6 +3425,7 @@ void moho::ONLINE_Frame()
         std::make_unique<ControlServiceClient>(address, std::string("faf-re-client/") + gpg::diag::BuildVersion());
       control->SetLog(LogLine);
       control->SetTokens(s.Tokens());
+      control->SetQuietUntilLive(address == kBuiltInControlService);
       control->Start();
       LogLine(("control service " + address + ": following its lobbies").c_str());
       s.controls.push_back(std::move(control));
@@ -3620,7 +3664,8 @@ void moho::ONLINE_Frame()
         s.autotestStep = 1;
       } else if (now - s.autotestSince > std::chrono::seconds(2)) {
         s.autotestSince = now;
-        const bool live = !s.controls.empty() && s.controls.front()->GetState() == ControlServiceClient::State::Live;
+        const ControlServiceClient* const target = RequestControl(s);
+        const bool live = target != nullptr && target->GetState() == ControlServiceClient::State::Live;
         if (LuaPlus::LuaState* const state = moho::USER_GetLuaState(); state != nullptr && live) {
           (void)moho::SCR_LuaDoString(
             ("local launcher = __modules and __modules['/fafengine/modules/lua/ui/launcher/launcher.lua'] "

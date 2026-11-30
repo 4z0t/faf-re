@@ -49,19 +49,47 @@ namespace
       << "an IPv6 address without brackets leaves the port unclear";
   }
 
+  // A host name in the join line: taken as text, looked up when the session's channel opens.
+  TEST(
+    LaunchPath,
+    NamedConnectionStringIsTaken
+  )
+  {
+    for (const char* const endpoint : {"games.example.org:27050", "server:27050", "game-1.lan:1"}) {
+      SServerConnectRequest request;
+      const auto made = MakeServerConnectRequest(endpoint, "token-of-seat-one", 1001, request);
+      ASSERT_TRUE(made) << endpoint << ": " << made.error();
+      EXPECT_EQ(request.endpoint, endpoint);
+      EXPECT_EQ(request.address, faf::remote::net::IpAddress{}) << "nothing looked up yet";
+      EXPECT_EQ(request.port, std::string(endpoint).ends_with(":1") ? 1 : 27050);
+    }
+  }
+
   TEST(
     LaunchPath,
     BadAddressIsRefused
   )
   {
-    for (const char* const endpoint : {
-           "", "203.0.113.7", "203.0.113.7:0", "203.0.113.7:70000", "server:27050", "1.2.3:27050", " 203.0.113.4:27050"
-         }) {
+    for (const char* const endpoint :
+         {"",
+          "203.0.113.7",
+          "203.0.113.7:0",
+          "203.0.113.7:70000",
+          "1.2.3:27050",
+          " 203.0.113.4:27050",
+          "server",
+          "server:0",
+          "-server:27050",
+          ".server:27050",
+          "ser ver:27050",
+          "server_1:27050",
+          "server:27050:1"}) {
       SServerConnectRequest request;
       const auto made = MakeServerConnectRequest(endpoint, "token", 1001, request);
       ASSERT_FALSE(made) << endpoint;
       EXPECT_NE(made.error().find("IPv4 address and port"), std::string::npos) << made.error();
       EXPECT_NE(made.error().find("[address]:port"), std::string::npos) << made.error();
+      EXPECT_NE(made.error().find("name:port"), std::string::npos) << made.error();
       EXPECT_TRUE(request.token.empty()) << "a refused request keeps nothing";
     }
   }

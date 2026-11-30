@@ -67,6 +67,11 @@ namespace faf::online
       Connecting,
       Live,
       Failed,
+      /**
+       * Engine addition: a quiet service (SetQuietUntilLive) that hasn't answered yet: the player isn't shown it,
+       * and it is tried again every 60 s.
+       */
+      Unavailable,
     };
     using TokenSource = std::function<std::expected<std::string, std::string>()>;
 
@@ -79,6 +84,16 @@ namespace faf::online
     void SetLog(std::function<void(const char*)> log);
     /** Where the player's FAF access token comes from, for the stream and for requests. */
     void SetTokens(TokenSource tokens);
+    /**
+     * Engine addition: a service the build names itself, which a player may not reach (it may serve one network
+     * only): until its stream has opened once, a failure leaves it Unavailable instead of Failed. Before Start.
+     */
+    void SetQuietUntilLive(
+      bool quiet
+    ) noexcept
+    {
+      mQuietUntilLive = quiet;
+    }
     /** Follows the service's event stream on a thread of its own, reconnecting after 5 s when it drops. */
     void Start();
     void Stop();
@@ -123,6 +138,8 @@ namespace faf::online
     std::thread mThread;
     std::atomic<State> mState{State::Stopped};
     std::atomic<bool> mStop{false};
+    bool mQuietUntilLive = false;
+    bool mEverLive = false; // the Run thread's own
     mutable std::mutex mLock;
     std::string mMessage;
     std::map<std::string, ServerLobby> mLobbies;

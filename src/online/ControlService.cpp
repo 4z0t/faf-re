@@ -166,7 +166,8 @@ namespace faf::online
     bool first = true;
     while (!mStop.load()) {
       if (!first) {
-        for (int i = 0; i < 50 && !mStop.load(); ++i) {
+        const int tenths = mState.load() == State::Unavailable ? 600 : 50;
+        for (int i = 0; i < tenths && !mStop.load(); ++i) {
           std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         if (mStop.load()) {
@@ -187,10 +188,18 @@ namespace faf::online
       call.userAgent = mUserAgent;
       const auto status = mStream.Open(call);
       if (!status || *status != 200) {
-        mState = State::Failed;
-        SetMessage(status ? "the service answered " + std::to_string(*status) : status.error());
+        const bool quiet = mQuietUntilLive && !mEverLive;
+        const std::string why = status ? "the service answered " + std::to_string(*status) : status.error();
+        if (quiet && mState.load() == State::Unavailable) {
+          const std::lock_guard<std::mutex> lock(mLock); // logged once; the next tries stay out of the log
+          mMessage = why;
+        } else {
+          mState = quiet ? State::Unavailable : State::Failed;
+          SetMessage(quiet ? "not reached (tried again every 60 s): " + why : why);
+        }
         continue;
       }
+      mEverLive = true;
       mState = State::Live;
       SetMessage("following " + mBaseUrl);
       // Server-Sent Events: "event:" and "data:" lines, a blank line ends one; ":" lines keep the stream open.
