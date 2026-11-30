@@ -7,6 +7,7 @@
 #include "gpg/gal/Device.hpp"
 #include "gpg/gal/DeviceContext.hpp"
 #include "gpg/gal/GpuDriven.h"
+#include "gpg/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/HdrShader.h"
 #include "moho/render/ID3DRenderTarget.h"
@@ -24,21 +25,22 @@ namespace moho
     &ren_Hdr
   );
 
-  int ren_HdrCurve = 1;
+  int ren_HdrCurve = 2;
 
   TConVar<int> gTConVar_ren_HdrCurve(
     "ren_HdrCurve",
-    "Tone curve of ren_Hdr: 0 clamp (the 8-bit picture), 1 (the default) the ACES filmic fit, 2 roll-off (linear "
-    "light below ren_HdrKnee unchanged, highlights compressed above it).",
+    "Tone curve of ren_Hdr: 0 clamp (the 8-bit picture), 1 the ACES filmic fit, 2 (the default) roll-off (linear "
+    "light below ren_HdrKnee unchanged, highlights compressed above it, so the interface drawn in the world keeps its "
+    "colours).",
     &ren_HdrCurve
   );
 
-  float ren_HdrExposure = 1.1f;
+  float ren_HdrExposure = 1.0f;
 
   TConVar<float> gTConVar_ren_HdrExposure(
     "ren_HdrExposure",
-    "Multiplier on linear light before ren_HdrCurve (1.1 by default: under the ACES fit it keeps the mean brightness "
-    "of land views about where the 8-bit picture has it), 0.05 to 8.",
+    "Multiplier on linear light before ren_HdrCurve, 0.05 to 8 (1 the default; the ACES fit adds its own 1.1, which "
+    "keeps the mean brightness of land views about where the 8-bit picture has it).",
     &ren_HdrExposure
   );
 
@@ -158,6 +160,7 @@ namespace moho
     float viewMaxZ = 1.0f;
     device->GetView(&viewPos, &viewSize, &viewMinZ, &viewMaxZ);
 
+    const gpg::gal::RenderProfileScope profile("HdrBegin"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
     // The float frame starts as what the head holds (its clear, the interface frames under the view), converted
     // by the backend's blit, so a pass that leaves pixels untouched shows what it would have shown.
     device->SetViewRect(headLock.get(), mScene.get(), nullptr, nullptr);
@@ -178,6 +181,7 @@ namespace moho
       return;
     }
     mInView = false;
+    const gpg::gal::RenderProfileScope profile("HdrToneMap"); // FAF instrumentation (gpg/gal/RenderProfiler.h)
     CD3DDevice* const device = D3D_GetDevice();
     std::swap(device->mRenderTargetLocks[mHead], mScene);
     std::swap(*mCopySlot, mCopy);

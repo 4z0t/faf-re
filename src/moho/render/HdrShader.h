@@ -9,9 +9,10 @@
 //
 // Curves (Params.y):
 // 0: clamp, the picture the 8-bit head gives (exposure still applies).
-// 1: the ACES filmic fit (Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve", 2016), per channel.
-// 2: roll-off: linear light below the knee (Params.w) is kept as it is, and what lies above it is compressed
-//    smoothly towards white, so the map's mid tones are unchanged and only highlights gain range.
+// 1: the ACES filmic fit (Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve", 2016), per channel. It changes
+//    mid tones too, so the interface drawn inside the world view (selection brackets, range rings) shifts colour.
+// 2 (the default): roll-off: linear light below the knee (Params.w) is kept as it is, and what lies above it is
+//    compressed smoothly towards white, so the map's mid tones are unchanged and only highlights gain range.
 // Params.z = 1 is a measuring view: white where any channel of the frame is above 1, black elsewhere.
 
 namespace moho
@@ -60,7 +61,7 @@ float4 HdrPS(float4 position : SV_Position) : SV_Target
     if (Params.y < 0.5) {
         mapped = saturate(light);
     } else if (Params.y < 1.5) {
-        mapped = AcesFit(light);
+        mapped = AcesFit(light * 1.1); // 1.1: land views keep about the 8-bit picture's mean brightness
     } else {
         mapped = saturate(RollOff(light, Params.w));
     }

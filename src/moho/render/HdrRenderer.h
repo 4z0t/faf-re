@@ -45,6 +45,12 @@ namespace moho
     /** Maps the float frame into the head and restores the head and the frame copy. Does nothing if not begun. */
     void EndView();
 
+    /** Whether the float frame is bound now (between `BeginView` and `EndView`): light above white is kept. */
+    [[nodiscard]] bool InView() const noexcept
+    {
+      return mInView;
+    }
+
     /** Ends a view that `BeginView` started when the scope is left by any path (`EndView` is idempotent). */
     struct ViewScope
     {
