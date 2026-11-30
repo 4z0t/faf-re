@@ -8,6 +8,7 @@
 #include "moho/render/FxaaRenderer.h"
 #include "moho/render/TemporalAA.h"
 #include "moho/render/PostRenderer.h"
+#include "moho/render/HdrRenderer.h"
 #include "moho/render/WideBloomRenderer.h"
 #include "moho/sim/STIMap.h"
 #include "moho/terrain/water/WaterBodySurfaces.h"
@@ -1958,6 +1959,13 @@ void moho::WRenViewport::RenderWorldView(
     mCam = taa.Jitter(*mCam, static_cast<bool>(mPrimaryTargetLocks[mHead]));
   }
 
+  // Engine addition (ren_Hdr, #511): the first view's world passes draw into a floating-point frame, mapped into
+  // the head just before the post passes (EndView below); the scope puts the head back on any other way out.
+  const moho::HdrRenderer::ViewScope hdrScope{};
+  if (worldView == begin && !RenderAdditionsDisabled() && !moho::TemporalAA::Get().PreviewRender()) {
+    (void)moho::HdrRenderer::Get().BeginView(mHead, mPrimaryTargetLocks[mHead]);
+  }
+
   // Ground clutter, refreshed once per frame off the primary world view.
   // Binary 0x007F9301..0x007F9330: gated on `ren_Clutter` and on this entry
   // being the first in the world-view list (the same `== begin` comparison
@@ -2286,6 +2294,7 @@ void moho::WRenViewport::RenderWorldView(
   // one in `Cartographic::Render` only ever runs for a view whose
   // orthographic flag is set, which is the minimap and whichever view the
   // player has toggled into cartographic mode.
+  moho::HdrRenderer::Get().EndView(); // ren_Hdr: the float frame into the head; the post passes work on the head
   RenderWorldViewPostEffects();
   mCam = unjitteredCamera;           // ren_Taa: overlays stay pixel-exact
   UpdateRenderViewportCoordinates(); // ren_RenderScale: the view's full rectangle again
