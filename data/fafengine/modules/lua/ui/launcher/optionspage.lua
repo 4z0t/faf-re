@@ -79,9 +79,20 @@ local function FitLine(control, text)
     return cut .. '...'
 end
 
+--- A slider's step. FAF's options give 0 for a slider without steps (the mouse wheel's speed, 1 to 100): whole numbers
+--- when it spans 10 or more, else hundredths.
+local function SliderStep(item)
+    local custom = item.custom or {}
+    local inc = tonumber(custom.inc) or 1
+    if inc <= 0 then
+        inc = ((custom.max or 1) - (custom.min or 0)) >= 10 and 1 or 0.01
+    end
+    return inc
+end
+
 --- A slider's value as text: whole numbers unless its step is a fraction.
 local function SliderText(item, value)
-    local inc = item.custom and item.custom.inc or 1
+    local inc = SliderStep(item)
     if inc < 1 then
         return string.format('%.2f', value or 0)
     end
@@ -414,6 +425,9 @@ function Build(launcher, page)
         sliderArea.Top:Set(function() return row.track.Top() - Scale(12) end)
         sliderArea.Bottom:Set(function() return row.track.Bottom() + Scale(12) end)
         Theme.SizeFromEdges(sliderArea)
+        -- Above the row's hover area (row.back + 1, below), which takes every press it is over and passes it only to
+        -- its own parents: under it the slider never got a click, a drag or the wheel.
+        sliderArea.Depth:Set(function() return row.back.Depth() + 2 end)
         row.sliderArea = sliderArea
         local function SliderAt(x)
             local item = row.entry and row.entry.item
@@ -422,7 +436,7 @@ function Build(launcher, page)
                 return
             end
             local share = math.max(0, math.min(1, (x - row.track.Left()) / math.max(1, row.track.Width())))
-            local inc = custom.inc or 1
+            local inc = SliderStep(item)
             local value = custom.min + share * (custom.max - custom.min)
             value = custom.min + math.floor((value - custom.min) / inc + 0.5) * inc
             view:Set(item, math.max(custom.min, math.min(custom.max, value)))
@@ -432,18 +446,24 @@ function Build(launcher, page)
             if not item or item.type ~= 'slider' then
                 return false
             end
-            if event.Type == 'ButtonPress' and event.Modifiers.Left then
+            if event.Type == 'MouseEnter' then
+                view.help:SetText(Help(item), C.muted) -- the row's hover area is under the slider
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                -- The mouse stays with the slider until the button is let go, wherever it moves meanwhile.
                 row.dragging = true
+                AddInputCapture(self)
                 SliderAt(event.MouseX)
                 return true
             elseif event.Type == 'MouseMotion' and row.dragging then
                 SliderAt(event.MouseX)
                 return true
-            elseif event.Type == 'ButtonRelease' or event.Type == 'MouseExit' then
+            elseif event.Type == 'ButtonRelease' and row.dragging then
                 row.dragging = false
+                RemoveInputCapture(self)
+                return true
             elseif event.Type == 'WheelRotation' then
                 local custom = item.custom
-                local value = (view.pending[item.key] or custom.min) + (event.WheelRotation > 0 and 1 or -1) * (custom.inc or 1)
+                local value = (view.pending[item.key] or custom.min) + (event.WheelRotation > 0 and 1 or -1) * SliderStep(item)
                 view:Set(item, math.max(custom.min, math.min(custom.max, value)))
                 return true
             end
