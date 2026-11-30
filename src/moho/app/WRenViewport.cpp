@@ -10,6 +10,7 @@
 #include "moho/render/PostRenderer.h"
 #include "moho/render/HdrRenderer.h"
 #include "moho/render/SkySim.h"
+#include "moho/render/Weather.h"
 #include "moho/render/WideBloomRenderer.h"
 #include "moho/sim/STIMap.h"
 #include "moho/terrain/water/WaterBodySurfaces.h"
@@ -2167,6 +2168,12 @@ void moho::WRenViewport::RenderWorldView(
       bounce.Render(*mCam, *frameCopy, waterLevel, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y);
     }
   }
+  // Engine addition (ren_Weather): wet ground, puddles and snow on the opaque scene, before effects and water.
+  moho::Weather& weather = moho::Weather::Get();
+  const bool weatherActive = terrain != nullptr && weather.IsActive();
+  if (weatherActive) {
+    weather.RenderSurface(*mCam, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y);
+  }
   {
     const gpg::gal::RenderProfileScope profileEffects("Effects");
     RenderEffects(true);
@@ -2192,6 +2199,13 @@ void moho::WRenViewport::RenderWorldView(
   if (moho::Atmosphere& atmosphere = moho::Atmosphere::Get(); terrain != nullptr && atmosphere.IsActive()) {
     const gpg::gal::RenderProfileScope profileAtmosphere("Atmosphere");
     atmosphere.Render(
+      *mCam, worldView->mView->CameraGetZoom(), mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y
+    );
+  }
+  // Engine addition (ren_Weather): the rain on the water, then the falling rain or snow, in front of the fog.
+  if (weatherActive) {
+    weather.RenderWaterRain(*mCam);
+    weather.RenderPrecipitation(
       *mCam, worldView->mView->CameraGetZoom(), mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y
     );
   }

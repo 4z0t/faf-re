@@ -766,7 +766,8 @@ do
     end
 end
 
--- Computed sky and clouds (ren_SkySim, ren_Clouds), on Direct3D 12 and Vulkan: off until the player turns them on.
+-- Computed sky and clouds (ren_SkySim, ren_Clouds), and weather (ren_Weather), on Direct3D 12 and Vulkan: off until
+-- the player turns them on.
 do
     local function Supported(command)
         -- The engine's Lua reports C functions as 'cfunction'.
@@ -814,6 +815,27 @@ do
                 },
             },
         })
+        if Supported('ren_Weather') then
+            table.insert(video.items, position + 1, {
+                title = 'Weather',
+                key = 'weather',
+                type = 'toggle',
+                default = 0,
+                tip = 'Direct3D 12 and Vulkan: rain, snow or a storm on any map, seen only by you. Wet ground and snow '
+                    .. 'build up over a minute. Fades out when zoomed far out so units stay easy to see.',
+                set = function(key, value, startup)
+                    ConExecute('ren_Weather ' .. tostring(tonumber(value) or 0))
+                end,
+                custom = {
+                    states = {
+                        { text = 'Rain', key = 1 },
+                        { text = 'Snow', key = 2 },
+                        { text = 'Storm', key = 3 },
+                        { text = '<LOC _Off>', key = 0 },
+                    },
+                },
+            })
+        end
     end
 end
 
