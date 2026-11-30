@@ -1939,6 +1939,96 @@ TEST(
   EXPECT_EQ(channelA.connectorsGone, 1);
 }
 
+// What `CLobby::Reconnect` does after a loss: it asks for a new connection to the peer, then schedules the lost one's
+// destroy. The new one must be another object (the peer keeps it; the lost one is freed after its destroy), and a
+// connection made for a participant who left, or after the channel went, waits quietly instead of reporting a loss
+// again (a loss on a pending connection is one the lobby takes as impossible).
+TEST(
+  RelayConnector,
+  AReconnectAfterALossGetsANewConnectionThatWaitsQuietly
+)
+{
+  SRecorder lobby;
+  SLoopChannel channel;
+  auto* const connector = new CServerRelayConnector(channel);
+  const auto listen = [&lobby](moho::INetConnection* const connection) {
+    connection->PushReceiver(100, 120, &lobby);
+    connection->PushReceiver(200, 210, &lobby);
+  };
+  moho::INetConnection* const first = connector->Accept(AddressOf(1002), PortOf(1002));
+  listen(first);
+  connector->Pull();
+  channel.gone.push_back(1002);
+  connector->Pull();
+  ASSERT_EQ(lobby.Count(kConnLostEof, first), 1u);
+
+  moho::INetConnection* const second = connector->Accept(AddressOf(1002), PortOf(1002));
+  first->ScheduleDestroy();
+  ASSERT_NE(second, first);
+  listen(second);
+  for (int pass = 0; pass < 3; ++pass) {
+    connector->Pull();
+  }
+  EXPECT_EQ(lobby.Count(kConnLostEof, second), 0u) << "the participant is gone: no second loss";
+  EXPECT_EQ(second->GetPing(), 0.0f); // still alive: what CLobby::GetPeers reads
+
+  // Heard again (a reconnect within the server's window): what it sends reaches the new connection.
+  channel.inbox.Push(
+    std::vector<std::uint8_t>{
+      static_cast<std::uint8_t>(faf::remote::net::ESeatMessage::Lobby), 0xEAu, 0x07u, kWelcome, 3u, 0u
+    }
+  );
+  connector->Pull();
+  EXPECT_EQ(lobby.Count(kWelcome, second), 1u);
+
+  // The channel gone: a connection asked for after that waits quietly too.
+  channel.up = false;
+  connector->Pull();
+  moho::INetConnection* const third = connector->Accept(AddressOf(1003), PortOf(1003));
+  listen(third);
+  connector->Pull();
+  connector->Pull();
+  EXPECT_EQ(lobby.Count(kConnLostEof, third), 0u);
+  connector->Destroy();
+}
+
+// A joiner's lobby closes when its host's connection is lost ("host disconnected"), and with it the connector, while
+// the connector delivers that loss: the connector goes at the end of its pass and delivers nothing more.
+TEST(
+  RelayConnector,
+  TheLobbyMayGoWhileItsConnectorDelivers
+)
+{
+  struct SClosingLobby final : moho::IMessageReceiver
+  {
+    moho::INetConnector* connector = nullptr;
+    int lost = 0;
+    void ReceiveMessage(
+      moho::CMessage* const message,
+      moho::CMessageDispatcher* const
+    ) override
+    {
+      if (static_cast<std::uint8_t>(*message->mBuff.start_) == kConnLostEof && ++lost == 1) {
+        connector->Destroy();
+      }
+    }
+  };
+  SClosingLobby lobby;
+  SLoopChannel channel;
+  auto* const connector = new CServerRelayConnector(channel);
+  lobby.connector = connector;
+  for (const std::int32_t uid : {1001, 1002}) {
+    moho::INetConnection* const connection = connector->Connect(AddressOf(uid), PortOf(uid));
+    connection->PushReceiver(100, 120, &lobby);
+    connection->PushReceiver(200, 210, &lobby);
+  }
+  connector->Pull();
+  channel.up = false; // both connections lost in one pass; the first loss closes the lobby
+  connector->Pull();
+  EXPECT_EQ(lobby.lost, 1);
+  EXPECT_EQ(channel.connectorsGone, 1);
+}
+
 // Plan WP2.14: the host's launch against the match (server/LobbySignaller.h).
 TEST(
   LaunchCheck,
