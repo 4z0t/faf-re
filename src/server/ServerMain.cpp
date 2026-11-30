@@ -196,7 +196,8 @@ namespace
     (void)localtime_r(&now, &local);
     char stamp[32];
     (void)std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);
-    std::println("[{}] {}", stamp, text);
+    // As C strings: std::format prints a char array whole, its NULs and the bytes past the text included.
+    std::println("[{}] {}", static_cast<const char*>(stamp), static_cast<const char*>(text));
     gpg::Logf("server: %s", text);
     if (gControl != nullptr) {
       gControl->Event("log", "\"text\":" + faf::server::JsonString(text));
@@ -1270,7 +1271,8 @@ namespace
       Say("Can't host: %s", end.error.c_str());
       return kExitBadInput;
     }
-    if (ReadOption("--join-seconds", text)) {
+    const bool joinSecondsGiven = ReadOption("--join-seconds", text);
+    if (joinSecondsGiven) {
       netConfig.joinSeconds = std::atof(text.c_str());
     }
     const bool reconnectGiven = ReadOption("--reconnect-seconds", text);
@@ -1291,6 +1293,11 @@ namespace
     // Plan WP2.2: a lobby before the game, the server signalling it. Until launch interception (WP2.14) it stays
     // open this long and then the game starts as the match file says.
     const double lobbySeconds = ReadOption("--lobby-seconds", text) ? std::atof(text.c_str()) : 0.0;
+    // A lobby's players may join while it is open: a friend joining a player's game a few minutes in kept the default
+    // 120 s, was ejected as "never joined", and the host's Launch was refused from then on.
+    if (!joinSecondsGiven && lobbySeconds > netConfig.joinSeconds) {
+      netConfig.joinSeconds = lobbySeconds;
+    }
     // Plan WP16.1 (I2): per-beat digests beside the replay, in headless's formats, so the game's replay played back
     // elsewhere (Windows x64, x86) compares beat by beat (tools/server-i2): `--digests` the sim's own checksum digest
     // of every checksummed beat, `--state-digests` what the sim published each beat. The checksums the server records

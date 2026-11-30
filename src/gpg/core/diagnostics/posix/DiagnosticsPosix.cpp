@@ -120,7 +120,8 @@ namespace
     for (int index = skipFrames; index < count; ++index) {
       char line[1024]{};
       gpg::diag::DiagDescribeAddress(frames[index], line, sizeof(line));
-      std::println(sink, "  #{:02} {} {}", index - skipFrames, frames[index], line);
+      // As a C string: std::format prints a char array whole, its NULs included.
+      std::println(sink, "  #{:02} {} {}", index - skipFrames, frames[index], static_cast<const char*>(line));
     }
   }
 
@@ -481,7 +482,7 @@ namespace gpg::diag
           args[i] = ' ';
         }
       }
-      std::println(sink, "cmdline   : {}", args);
+      std::println(sink, "cmdline   : {}", static_cast<const char*>(args));
     }
     utsname system{};
     if (::uname(&system) == 0) {
