@@ -68,6 +68,8 @@ namespace moho
     alignas(16) std::uint8_t mLastSurface[288]{}; // this frame's surface constants, for RenderWaterRain
     bool mLastSurfaceValid = false;
     std::shared_ptr<gpg::gal::GpuBuffer> mHeights;
+    std::shared_ptr<gpg::gal::GpuProgram> mFieldInfoProgram;
+    std::shared_ptr<gpg::gal::GpuBuffer> mFieldInfo; // slope and hollowness per 2 units (WeatherShader.h FieldInfoCS)
     const void* mHeightsField = nullptr;
     std::uint64_t mHeightsRevision = ~0ULL;
     std::int32_t mFieldWidth = 1;

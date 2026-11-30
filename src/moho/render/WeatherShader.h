@@ -40,6 +40,10 @@ cbuffer WeatherConstants : register(b0)
 RWStructuredBuffer<uint> SurfaceOut : register(u0);
 StructuredBuffer<uint> SurfaceIn : register(t0);
 StructuredBuffer<uint> TerrainHeights : register(t1); // two 16-bit samples per element, row by row
+// One cell per 2 world units: the ground's slope (x, z of its normal) and how far it lies under the land 4 units round
+// it, as half floats; built by FieldInfoCS when the heightfield changes.
+RWStructuredBuffer<uint2> FieldInfoOut : register(u1);
+StructuredBuffer<uint2> FieldInfo : register(t2);
 static const float kPi = 3.14159265;
 
 #ifdef __spirv__
@@ -172,6 +176,50 @@ float FieldHeightAt(float2 xz)
     const float2 f = xz - base;
     const int2 c = int2(base);
     return lerp(lerp(FieldHeight(c), FieldHeight(c + int2(1, 0)), f.x), lerp(FieldHeight(c + int2(0, 1)), FieldHeight(c + int2(1, 1)), f.x), f.y);
+}
+
+uint2 FieldInfoSize()
+{
+    return uint2((uint)ceil(Grid.x * 0.5), (uint)ceil(Grid.y * 0.5));
+}
+
+[numthreads(8, 8, 1)]
+void FieldInfoCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 size = FieldInfoSize();
+    if (id.x >= size.x || id.y >= size.y) {
+        return;
+    }
+    const float2 xz = float2(id.xy) * 2.0;
+    const float hx = FieldHeightAt(xz + float2(1.5, 0.0)) - FieldHeightAt(xz - float2(1.5, 0.0));
+    const float hz = FieldHeightAt(xz + float2(0.0, 1.5)) - FieldHeightAt(xz - float2(0.0, 1.5));
+    const float3 n = normalize(float3(-hx, 3.0, -hz));
+    const float centre = FieldHeightAt(xz);
+    const float around = (FieldHeightAt(xz + float2(4.0, 0.0)) + FieldHeightAt(xz - float2(4.0, 0.0)) +
+                          FieldHeightAt(xz + float2(0.0, 4.0)) + FieldHeightAt(xz - float2(0.0, 4.0))) * 0.25;
+    FieldInfoOut[id.y * size.x + id.x] = uint2(f32tof16(n.x) | (f32tof16(n.z) << 16), f32tof16(around - centre));
+}
+
+// The ground's normal (xyz) and hollowness (w) at a point, bilinear between the grid's cells.
+float4 FieldInfoAt(float2 xz)
+{
+    const uint2 size = FieldInfoSize();
+    const float2 at = xz * 0.5;
+    const float2 base = floor(at);
+    const float2 f = at - base;
+    const int2 c0 = clamp(int2(base), int2(0, 0), int2(size) - 1);
+    const int2 c1 = clamp(int2(base) + 1, int2(0, 0), int2(size) - 1);
+    const uint2 a = FieldInfo[c0.y * size.x + c0.x];
+    const uint2 b = FieldInfo[c0.y * size.x + c1.x];
+    const uint2 c = FieldInfo[c1.y * size.x + c0.x];
+    const uint2 d = FieldInfo[c1.y * size.x + c1.x];
+    const float3 va = float3(f16tof32(a.x), f16tof32(a.x >> 16), f16tof32(a.y));
+    const float3 vb = float3(f16tof32(b.x), f16tof32(b.x >> 16), f16tof32(b.y));
+    const float3 vc = float3(f16tof32(c.x), f16tof32(c.x >> 16), f16tof32(c.y));
+    const float3 vd = float3(f16tof32(d.x), f16tof32(d.x >> 16), f16tof32(d.y));
+    const float3 v = lerp(lerp(va, vb, f.x), lerp(vc, vd, f.x), f.y);
+    const float y = sqrt(saturate(1.0 - v.x * v.x - v.y * v.y));
+    return float4(normalize(float3(v.x, y, v.y)), v.z);
 }
 
 float3 ScenePosition(int2 pixel, float depth)
@@ -308,10 +356,9 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
         const float ground = inside ? saturate(1.0 - (p.y - FieldHeightAt(p.xz) - 0.4) * 0.5) : 1.0;
         // Ground takes its slope from the heightfield (smooth across the terrain mesh's triangles, which the depth
         // shows as facets); units keep the depth's.
+        const float4 fieldInfo = inside ? FieldInfoAt(p.xz) : float4(0.0, 1.0, 0.0, 0.0);
         if (inside) {
-            const float hx = FieldHeightAt(p.xz + float2(1.5, 0.0)) - FieldHeightAt(p.xz - float2(1.5, 0.0));
-            const float hz = FieldHeightAt(p.xz + float2(0.0, 1.5)) - FieldHeightAt(p.xz - float2(0.0, 1.5));
-            n = normalize(lerp(n, normalize(float3(-hx, 3.0, -hz)), ground));
+            n = normalize(lerp(n, fieldInfo.xyz, ground));
         }
         const float facing = saturate(n.y);
         // Water (the sea, lakes) is drawn after this pass, and shows the bed through it: nothing below its surface.
@@ -350,13 +397,7 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
             spec += (sunSpec * far + overcast * envF * lerp(0.1, 1.0, far)) * wet * facing * facing;
 
             // Puddles: only in real hollows (ground lower than the land 4 units round it), small, near the camera.
-            float hollow = 0.0;
-            if (inside) {
-                const float centre = FieldHeightAt(p.xz);
-                const float around = (FieldHeightAt(p.xz + float2(4.0, 0.0)) + FieldHeightAt(p.xz - float2(4.0, 0.0)) +
-                                      FieldHeightAt(p.xz + float2(0.0, 4.0)) + FieldHeightAt(p.xz - float2(0.0, 4.0))) * 0.25;
-                hollow = around - centre;
-            }
+            const float hollow = fieldInfo.w;
             const float mask = Noise2(p.xz / 1.4) * 0.6 + Noise2(p.xz / 0.5 + 17.0) * 0.4;
             const float level = hollow * 5.0 + mask * 0.6 - (1.0 - 0.18 * wet);
             // Within about 150 units: further out a puddle mirrors the bright sky at a grazing angle and reads as a

@@ -145,6 +145,9 @@ namespace moho
         surface.sourceBytes = sizeof(kWeatherShaderSource) - 1U;
         surface.computeEntry = "SurfaceCS";
         mSurface = device->CreateGpuProgram(surface);
+        surface.name = "WeatherFieldInfo";
+        surface.computeEntry = "FieldInfoCS";
+        mFieldInfoProgram = device->CreateGpuProgram(surface);
         surface.name = "WeatherWaterRain";
         surface.computeEntry = "WaterRainCS";
         mWaterRain = device->CreateGpuProgram(surface);
@@ -184,9 +187,18 @@ namespace moho
           const std::uint32_t zero = 0U;
           device->UpdateGpuBuffer(*mHeights, 0U, 1U, &zero);
         }
+        gpg::gal::GpuBufferDesc info{};
+        info.name = "WeatherFieldInfo";
+        info.stride = 2U * sizeof(std::uint32_t);
+        info.capacity = 1U;
+        mFieldInfo = device->CreateGpuBuffer(info);
+        if (mFieldInfo != nullptr) {
+          const std::uint32_t flat[2] = {0U, 0U};
+          device->UpdateGpuBuffer(*mFieldInfo, 0U, 1U, flat);
+        }
       }
-      mSupported = mSurface != nullptr && mWaterRain != nullptr && mComposite != nullptr && mSpecular != nullptr &&
-        mPrecipitation != nullptr && mHeights != nullptr;
+      mSupported = mSurface != nullptr && mWaterRain != nullptr && mFieldInfoProgram != nullptr &&
+        mComposite != nullptr && mSpecular != nullptr && mPrecipitation != nullptr && mHeights != nullptr;
       if (mSupported) {
         gpg::Logf("Weather: rain, snow and storms available on this renderer (ren_Weather %d)", ren_Weather);
       }
@@ -274,6 +286,30 @@ namespace moho
     mHeightsRevision = revision;
     mFieldWidth = field->Width();
     mFieldHeight = field->Height();
+
+    // The slope and hollowness grid, from the new heights.
+    const auto across = static_cast<std::uint32_t>((mFieldWidth + 1) / 2);
+    const auto down = static_cast<std::uint32_t>((mFieldHeight + 1) / 2);
+    gpg::gal::GpuBufferDesc infoDesc{};
+    infoDesc.name = "WeatherFieldInfo";
+    infoDesc.stride = 2U * sizeof(std::uint32_t);
+    infoDesc.capacity = across * down;
+    infoDesc.shaderWrite = true;
+    mFieldInfo = mDevice->CreateGpuBuffer(infoDesc);
+    if (mFieldInfo != nullptr) {
+      WeatherConstants constants{};
+      constants.grid[0] = static_cast<float>(mFieldWidth);
+      constants.grid[1] = static_cast<float>(mFieldHeight);
+      gpg::gal::GpuDispatch dispatch{};
+      dispatch.program = mFieldInfoProgram.get();
+      dispatch.bindings.constants = &constants;
+      dispatch.bindings.constantBytes = sizeof(constants);
+      dispatch.bindings.readBuffers[1] = mHeights.get();
+      dispatch.bindings.writeBuffers[1] = mFieldInfo.get();
+      dispatch.groupsX = (across + 7U) / 8U;
+      dispatch.groupsY = (down + 7U) / 8U;
+      mDevice->DispatchGpuProgram(dispatch);
+    }
   }
 
   void Weather::RenderSurface(
@@ -343,6 +379,7 @@ namespace moho
     dispatch.bindings.constantBytes = sizeof(constants);
     dispatch.bindings.writeBuffers[0] = mSurfaceBuffer.get();
     dispatch.bindings.readBuffers[1] = mHeights.get();
+    dispatch.bindings.readBuffers[2] = mFieldInfo.get();
     dispatch.bindings.readBoundDepth = true;
     dispatch.groupsX = (static_cast<std::uint32_t>(width) + 7U) / 8U;
     dispatch.groupsY = (static_cast<std::uint32_t>(height) + 7U) / 8U;
