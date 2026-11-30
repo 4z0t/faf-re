@@ -1347,8 +1347,9 @@ function LobbyView:Build()
     end)
     onlyChanged:SetOn(self.onlyChanged)
     self.onlyChangedBox = onlyChanged
+    -- Left of All options, which every player has (the host changes options there, the others read them).
     onlyChanged.Left:Set(function()
-        return (hostsGame and (view.advanced.Left() - Scale(12)) or rightCol.Right()) - onlyChanged.Width()
+        return view.advanced.Left() - Scale(12) - onlyChanged.Width()
     end)
     onlyChanged.Top:Set(function() return optionsCaption.Top() - Scale(11) end)
     self.options = Widgets.VirtualList(rightCol, {
