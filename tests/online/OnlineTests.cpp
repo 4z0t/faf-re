@@ -1639,6 +1639,34 @@ TEST(
   }
 }
 
+// The built-in service off its network: a name that doesn't resolve leaves a quiet client Unavailable (the launcher
+// shows nothing of it), a client that isn't quiet Failed; Stop returns at once from the 60 s wait.
+TEST(
+  OnlineControlService,
+  QuietServiceNotReachedStaysOutOfSight
+)
+{
+  for (const bool quiet : {true, false}) {
+    faf::online::ControlServiceClient client("https://no-such-host.invalid", "faf-re-client/test");
+    client.SetTokens([] {
+      return std::expected<std::string, std::string>("ACCESS");
+    });
+    client.SetQuietUntilLive(quiet);
+    client.Start();
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    using State = faf::online::ControlServiceClient::State;
+    while (std::chrono::steady_clock::now() < until &&
+           (client.GetState() == State::Stopped || client.GetState() == State::Connecting)) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    EXPECT_EQ(client.GetState(), quiet ? State::Unavailable : State::Failed) << client.Message();
+    EXPECT_TRUE(client.Lobbies().empty());
+    const auto stopping = std::chrono::steady_clock::now();
+    client.Stop();
+    EXPECT_LT(std::chrono::steady_clock::now() - stopping, std::chrono::seconds(2));
+  }
+}
+
 // --- WP4: the launcher's GPGNet side of a match ----------------------------------------------------------------------
 
 namespace
