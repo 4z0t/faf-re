@@ -9,6 +9,7 @@
 #include "moho/render/TemporalAA.h"
 #include "moho/render/PostRenderer.h"
 #include "moho/render/HdrRenderer.h"
+#include "moho/render/SkySim.h"
 #include "moho/render/WideBloomRenderer.h"
 #include "moho/sim/STIMap.h"
 #include "moho/terrain/water/WaterBodySurfaces.h"
@@ -2659,7 +2660,23 @@ void moho::WRenViewport::RenderSkyDome()
   // but the 3D viewport is empty. Step markers to find which call throws.
 
   skyDome.CreateRenderAbility();
-  skyDome.RenderAtmosphere(cam);
+  // Engine addition (ren_SkySim): the computed sky takes the gradient's place; the map's sky decals and then the
+  // clouds (ren_Clouds) draw over it.
+  const float skySeconds = (static_cast<float>(gameTick) + simDeltaSeconds) * 0.1f; // ticks are 0.1 s
+  if (!moho::SkySim::Get().Render(cam, skyDome, skySeconds, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y)) {
+    skyDome.RenderAtmosphere(cam);
+  } else {
+    if (moho::ren_SkySimDecals != 0) {
+      skyDome.RenderDecals(cam);
+    }
+    // ren_Clouds replaces the map's cirrus and cumulus layers, and covers the sun's disc and the decals.
+    if (moho::SkySim::Get().RenderClouds()) {
+      return;
+    }
+    skyDome.RenderCirrus(gameTick, simDeltaSeconds, cam);
+    skyDome.RenderCumulus(mHead, simDeltaSeconds, cam, cumulusVertices);
+    return;
+  }
   skyDome.RenderDecals(cam);
   skyDome.RenderCirrus(gameTick, simDeltaSeconds, cam);
   skyDome.RenderCumulus(mHead, simDeltaSeconds, cam, cumulusVertices);
