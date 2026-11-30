@@ -8,6 +8,7 @@ import { ApiError, type Lobby, type Seat, type ServerApi, type ServerEvent, type
 import { renderArmies } from "../armies.ts";
 import type { ServiceLobby } from "../control.ts";
 import { byId, clock, fill, h, icon, initials, isNumber, type Child } from "../dom.ts";
+import { countryFlag } from "../flags.ts";
 import { CATEGORIES, eventItem, kindOf, type Category, type EventContext } from "../events.ts";
 import { followLobbyLog, LogView } from "../logview.ts";
 import { service } from "../service.ts";
@@ -202,6 +203,7 @@ function seatContent(seat: Seat, status: Status): Child[] {
     facts.push(h("span", { class: "fact dim" }, "ping –"));
   }
   if (isNumber(seat.slot) && seat.slot > 0) facts.push(h("span", { class: "fact" }, `slot ${seat.slot}`));
+  if (typeof seat.address === "string" && seat.address !== "") facts.push(h("span", { class: "fact", title: "Where the player's game joined from" }, seat.address));
   if (isNumber(seat.speed_limit)) facts.push(h("span", { class: "fact" }, `speed ≤ ${seat.speed_limit > 0 ? "+" : ""}${seat.speed_limit}`));
   if (isNumber(seat.backlog_kb) && seat.backlog_kb > 0) facts.push(h("span", { class: `fact${seat.backlog_kb > 256 ? " tone-warn" : ""}` }, `backlog ${seat.backlog_kb} KB`));
   if (isNumber(seat.behind_beats) && seat.behind_beats > 5) facts.push(h("span", { class: "fact tone-warn" }, `${seat.behind_beats} beats behind`));
@@ -214,7 +216,7 @@ function seatContent(seat: Seat, status: Status): Child[] {
       h(
         "span",
         { class: "seat-id" },
-        h("span", { class: "seat-name" }, seat.name || "(no name)", isHost ? h("span", { class: "host-mark", title: "Host" }, icon("crown", "icon tiny"), h("span", { class: "sr-only" }, " (host)")) : null),
+        h("span", { class: "seat-name" }, countryFlag(seat.country), seat.name || "(no name)", isHost ? h("span", { class: "host-mark", title: "Host" }, icon("crown", "icon tiny"), h("span", { class: "sr-only" }, " (host)")) : null),
         h("span", { class: "seat-uid" }, `uid ${seat.uid}`),
       ),
     ),

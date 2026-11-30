@@ -1694,6 +1694,8 @@ namespace
             ",\"loaded\":" + flag(seat.loaded) + ",\"lost\":" + flag(seat.lost) + ",\"gone\":" + flag(seat.gone) +
             ",\"away\":" + flag(seat.away) + ",\"ping_ms\":" + std::to_string(seat.pingMs) +
             ",\"ready\":" + faf::server::JsonString(seat.ready) + ",\"slot\":" + std::to_string(seat.lobbySlot) +
+            ",\"country\":" + faf::server::JsonString(seat.country) +
+            ",\"address\":" + faf::server::JsonString(seat.address) +
             ",\"speed_limit\":" + (seat.speedLimit ? std::to_string(*seat.speedLimit) : std::string("null")) +
             ",\"camera_updates\":" + std::to_string(seat.cameraUpdates) +
             ",\"backlog_kb\":" + std::to_string(seat.backlogBytes / 1024u) +

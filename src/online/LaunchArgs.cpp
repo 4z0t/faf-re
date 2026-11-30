@@ -158,17 +158,14 @@ namespace faf::online
     return launch;
   }
 
-  std::vector<std::string> BuildLaunchArgs(
-    const GameLaunch& launch,
+  std::vector<std::string> BuildPlayerArgs(
     const LaunchPlayer* const player,
-    const LaunchLocal& local
+    const std::string& gameRatingType
   )
   {
-    // The server's own args first (/numgames for the game's rating type), as both clients do.
-    std::vector<std::string> args = launch.serverArgs;
-
+    std::vector<std::string> args;
     // The rating pair is never left out (launcher.rs): the game's rating type, else global, else the starting pair.
-    const std::string ratingType = launch.ratingType.empty() ? std::string("global") : launch.ratingType;
+    const std::string ratingType = gameRatingType.empty() ? std::string("global") : gameRatingType;
     const LaunchRating* rating = nullptr;
     if (player != nullptr) {
       for (const auto& [type, entry] : player->ratings) {
@@ -198,6 +195,24 @@ namespace faf::online
         games += entry.games;
       }
       PushPair(args, "/numgames", std::to_string(std::max(games, 0)));
+    }
+
+    return args;
+  }
+
+  std::vector<std::string> BuildLaunchArgs(
+    const GameLaunch& launch,
+    const LaunchPlayer* const player,
+    const LaunchLocal& local
+  )
+  {
+    // The server's own args first (/numgames for the game's rating type), as both clients do.
+    std::vector<std::string> args = launch.serverArgs;
+
+    // Pairs; one the server already gave (its /numgames) stays the server's.
+    const std::vector<std::string> playerArgs = BuildPlayerArgs(player, launch.ratingType);
+    for (std::size_t i = 0; i + 1 < playerArgs.size(); i += 2) {
+      PushPair(args, playerArgs[i], playerArgs[i + 1]);
     }
 
     if (SameNoCase(launch.gameType, "matchmaker")) {

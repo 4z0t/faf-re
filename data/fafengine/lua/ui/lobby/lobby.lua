@@ -168,6 +168,10 @@ function FafReTestPressLaunch()
         return false
     end
     for slot, player in gameInfo.PlayerOptions:pairs() do
+        LOG('SERVER LOBBY TEST: slot ' .. tostring(slot) .. ' owner ' .. tostring(player.OwnerID) .. ' country ' ..
+            tostring(player.Country))
+    end
+    for slot, player in gameInfo.PlayerOptions:pairs() do
         local row = GUI.slots[slot]
         if player.OwnerID == localPlayerID and not player.Ready and row and row.ready then
             row.ready:SetCheck(true)

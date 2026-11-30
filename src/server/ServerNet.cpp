@@ -706,6 +706,12 @@ namespace faf::server
         state.ready = *ready ? "yes" : "no";
       }
       state.lobbySlot = mLobby.LobbySlotOf(uid);
+      state.country = mLobby.CountryOf(uid);
+      if (state.country != seat.country) {
+        seat.country = state.country;
+        Say(seat.name + "'s flag in the lobby: " + (state.country.empty() ? std::string("none") : state.country));
+      }
+      state.address = seat.address;
       state.speedLimit = seat.gone ? std::nullopt : seat.speedLimit;
       state.cameraUpdates = seat.cameraUpdates;
       // Plan WP10.7: the views the peer has acked whole leave the list; the oldest left is the first it lacks.
@@ -1126,6 +1132,7 @@ namespace faf::server
         mPresence.push_back(SPresence{uid, false});
       }
     }
+    seat.address = from.Text();
     Say(
       seat.name + (returning ? " is back, from " : " joined, from ") + from.Text() +
       (returning ? "; their view comes whole with the next beat" : "")

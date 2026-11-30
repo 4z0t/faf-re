@@ -88,7 +88,7 @@ func TestHostsArePolledAndCached(t *testing.T) {
 	a, b := newFakeHost(t, 50), newFakeHost(t, 10)
 	a.addLobby(map[string]any{"id": "l7", "name": "from the dashboard", "state": "lobby", "seats": []any{}, "observers": []any{}})
 	a.setStatus("l7", map[string]any{"phase": "lobby", "seats": []any{map[string]any{"uid": 1001, "name": "X", "ready": "yes",
-		"ping_ms": 40, "mods": "secret mod list", "joined": true}}})
+		"ping_ms": 40, "mods": "secret mod list", "joined": true, "country": "RU", "address": "198.51.100.7:50123"}}})
 	e := newEnv(t, map[string]*fakeHost{"a": a, "b": b}, envOpts{store: testStore(t)})
 	eventually(t, "lobby a/l7 cached", func() bool { return slices.Contains(lobbyKeys(t, e), "a/l7") })
 	eventually(t, "both hosts in the store", func() bool {
@@ -104,15 +104,16 @@ func TestHostsArePolledAndCached(t *testing.T) {
 	if h := out["hosts"].([]any)[0].(map[string]any); h["cpu_model"] != nil || h["reachable"] != true {
 		t.Fatalf("hosts for a player: %v", h)
 	}
-	// A player sees the status without its mods; the admin all of it.
+	// A player sees the status without its mods or the player's address (the flag is public, as in FAF's lobby); the
+	// admin all of it.
 	_, out = e.do(e.browser(uidPlayerA), http.MethodGet, "/api/v1/lobbies/a/l7", nil, nil)
 	l := out["lobby"].(map[string]any)
 	seat := l["status"].(map[string]any)["seats"].([]any)[0].(map[string]any)
-	if seat["mods"] != nil || seat["ready"] != "yes" || l["origin"] != "host" || l["can_operate"] != false || l["host_record"] != nil {
+	if seat["mods"] != nil || seat["address"] != nil || seat["country"] != "RU" || seat["ready"] != "yes" || l["origin"] != "host" || l["can_operate"] != false || l["host_record"] != nil {
 		t.Fatalf("player's view: %v", l)
 	}
 	_, out = e.do(nil, http.MethodGet, "/api/v1/lobbies/a/l7", nil, e.adminHdr())
-	if out["lobby"].(map[string]any)["status"].(map[string]any)["seats"].([]any)[0].(map[string]any)["mods"] != "secret mod list" {
+	if s := out["lobby"].(map[string]any)["status"].(map[string]any)["seats"].([]any)[0].(map[string]any); s["mods"] != "secret mod list" || s["address"] != "198.51.100.7:50123" {
 		t.Fatalf("admin's view: %v", out)
 	}
 	// Organisers can't run a lobby made outside the service; admins can.

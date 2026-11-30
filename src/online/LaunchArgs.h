@@ -67,4 +67,9 @@ namespace faf::online
   /** The match's switches; `player` may be null (no record yet: the default rating pair). */
   [[nodiscard]] std::vector<std::string>
   BuildLaunchArgs(const GameLaunch& launch, const LaunchPlayer* player, const LaunchLocal& local);
+  /**
+   * The player's own switches in a match (FAF's lobby script reads them into the player's slot): /mean and /deviation
+   * of `ratingType` (else global, else the starting pair), /country, /clan, /numgames. `player` may be null.
+   */
+  [[nodiscard]] std::vector<std::string> BuildPlayerArgs(const LaunchPlayer* player, const std::string& ratingType);
 } // namespace faf::online

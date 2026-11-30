@@ -1127,6 +1127,56 @@ TEST(
   EXPECT_TRUE(relay.TakeReadyChanges().empty());
 }
 
+// The flag: each player's Country as the host's slot messages carry it (FAF's lobby script sets it from the player's
+// own /country), for the control service and dashboard; nobody but the host sets it, and only a 2-3 letter code.
+TEST(
+  LobbyRelay,
+  ReadsEachPlayersCountryFromTheHost
+)
+{
+  CLobbyRelay relay;
+  relay.AddParticipant(1001);
+  relay.AddParticipant(1002);
+  relay.SetHost(1001);
+  const auto script = [](const std::vector<std::uint8_t>& payload) {
+    return LobbyMessage(moho::ELobbyMsg::LOBMSG_BroadcastScriptData, payload);
+  };
+  const auto assigned = [](const char* const owner, const char* const country) {
+    return LuaBytes(LuaTable(
+      {{LuaString("Type"), LuaString("SlotAssigned")},
+       {LuaString("Slot"), LuaNumber(2.0f)},
+       {LuaString("Options"),
+        LuaTable({{LuaString("OwnerID"), LuaString(owner)}, {LuaString("Country"), LuaString(country)}})}}
+    ));
+  };
+  EXPECT_EQ(relay.CountryOf(1002), "");
+  (void)Relay(relay, 1001, LobbyBody(1002, script(assigned("1002", "ru"))), 1u);
+  EXPECT_EQ(relay.CountryOf(1002), "RU");
+  // The whole game from the host: both players' codes.
+  const std::vector<std::uint8_t> info = LuaBytes(LuaTable(
+    {{LuaString("Type"), LuaString("GameInfo")},
+     {LuaString("GameInfo"),
+      LuaTable(
+        {{LuaString("PlayerOptions"),
+          LuaTable(
+            {{LuaNumber(1.0f),
+              LuaTable({{LuaString("OwnerID"), LuaString("1001")}, {LuaString("Country"), LuaString("DE")}})},
+             {LuaNumber(2.0f),
+              LuaTable({{LuaString("OwnerID"), LuaString("1002")}, {LuaString("Country"), LuaString("UA")}})}}
+          )}}
+      )}}
+  ));
+  (void)Relay(relay, 1001, LobbyBody(1002, LobbyMessage(moho::ELobbyMsg::LOBMSG_DirectScriptData, info)), 2u);
+  EXPECT_EQ(relay.CountryOf(1001), "DE");
+  EXPECT_EQ(relay.CountryOf(1002), "UA");
+  // A player's own message changes nothing; nor does a code that isn't 2-3 letters.
+  (void)Relay(relay, 1002, LobbyBody(1001, script(assigned("1002", "FR"))), 3u);
+  EXPECT_EQ(relay.CountryOf(1002), "UA");
+  (void)Relay(relay, 1001, LobbyBody(1002, script(assigned("1002", "<b>"))), 4u);
+  (void)Relay(relay, 1001, LobbyBody(1002, script(assigned("1002", "FRANCE"))), 5u);
+  EXPECT_EQ(relay.CountryOf(1002), "UA");
+}
+
 TEST(
   LobbyRelay,
   EjectsOfParticipantsNeverArrive

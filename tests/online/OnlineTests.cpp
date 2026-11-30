@@ -1918,6 +1918,28 @@ TEST(
   );
 }
 
+// A game on our server gets the player's own switches alone (FAF's lobby script puts them in the player's slot: the
+// flag, clan and rating the other players see), with no GPGNet, replay or network switch.
+TEST(
+  OnlineLaunchArgs,
+  AServerGameGetsThePlayersOwnSwitches
+)
+{
+  using namespace faf::online;
+  LaunchPlayer player;
+  player.login = "Draiget";
+  player.country = "RU";
+  player.clan = "BC";
+  player.ratings["global"] = {1523.4, 86.2, 9};
+  player.ratings["ladder_1v1"] = {1700.0, 70.0, 3};
+  EXPECT_EQ(
+    BuildPlayerArgs(&player, "global"),
+    (std::vector<std::string>{"/mean", "1523", "/deviation", "86", "/country", "RU", "/clan", "BC", "/numgames", "12"})
+  );
+  // No player record yet: the starting pair, and nothing else to say.
+  EXPECT_EQ(BuildPlayerArgs(nullptr, "global"), (std::vector<std::string>{"/mean", "1500", "/deviation", "500"}));
+}
+
 TEST(
   OnlineLaunchArgs,
   AMatchmakerGameGetsItsFactionTeamSpotAndOptions

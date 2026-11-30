@@ -235,7 +235,7 @@ A lobby (`server --rest`, or through the host):
 
 | Request | Does |
 |---|---|
-| `GET /api/v1/status` | the lobby or the game: phase, host, beat, paused, the countdown, and each seat (`uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms`, `ready`, `slot`) |
+| `GET /api/v1/status` | the lobby or the game: phase, host, beat, paused, the countdown, and each seat (`uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms`, `ready`, `slot`, `country`: the player's flag as their lobby shows it, `address`: where their game joined from; the control service shows `address` only to those who run the lobby) |
 | `GET /api/v1/armies` | during the game: `beat` and each army's `name`, `team`, `faction`, `human`, `uid`, `type`, `score`, `mass` and `energy` (`stored`, `income` per second, `storage`), `units` (`count`, `cap`), `acu` (`alive`, `health`, `max_health`, `enhancements`), `defeated`, `result`. In the lobby: 400. Score and units come from FAF's score table, which the game sends every 2 s |
 | `POST /api/v1/ops/<op>` | a control op with its fields as a JSON object: `force_start`, `pause`, `resume`, `eject` (`uid`, `reason`), `set_options` (`options`: `"Key=Value,..."`), `set_player` (`uid`, `options`), `allow` / `disallow` (`address`), `substitute` (`uid`, `token`, `name`), `extend_timeouts` (`uid`, `count`), `end` (`results`: `"1=victory,2=defeat"`, `reason`) |
 | `GET /api/v1/events` | Server-Sent Events: `joined`, `left`, `away`, `back`, `host`, `ready`, `countdown`, `countdown_cancelled`, `launched`, `game_started`, `result`, `stats`, `game_ended`, `content`, and every console line as `log` |

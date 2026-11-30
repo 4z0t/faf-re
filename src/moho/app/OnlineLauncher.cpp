@@ -766,6 +766,7 @@ namespace
 #if FAF_SERVER_MODE
       moho::SERVERLOBBY_End();
 #endif
+      moho::CFG_ClearLaunchArgs();
       s.serverGame = false;
       s.match = MatchState::Idle;
       s.matchMessage.clear();
@@ -2486,6 +2487,9 @@ namespace
     }
     s.serverGame = true;
     s.serverGameKey = key;
+    // The player's own switches, as a FAF match gets them: FAF's lobby script puts the country (the flag), clan and
+    // rating into the player's slot, which every other player's lobby shows and the server reads.
+    moho::CFG_SetLaunchArgs(faf::online::BuildPlayerArgs(s.haveMe ? &s.me : nullptr, "global"));
     s.endedFromLobby = false;
     s.match = MatchState::Preparing;
     s.matchMessage = "Connecting to the game server";
