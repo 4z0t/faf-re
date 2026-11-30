@@ -147,12 +147,70 @@ function SetColor(label, color)
     end
 end
 
---- Hides or shows only on a change (Show on a parent shows every child). `visible` must be a boolean.
+-- A control's hidden flag is its own, and the engine copies every Show or Hide down to all the children. So a Show on
+-- an ancestor showed a piece kept hidden (the bell's badge at 0), and a piece shown while its page was hidden (a map
+-- picture whose download came in after the page changed) drew over the page shown. A control that goes through
+-- SetVisible once keeps what it was last told: a Show from an ancestor leaves it hidden when it was told hidden (its
+-- OnHide refuses), and told shown under a hidden ancestor it waits for that ancestor's Show.
+local function AncestorHidden(control)
+    local parent = control:GetParent()
+    while parent do
+        if parent:IsHidden() then
+            return true
+        end
+        parent = parent:GetParent()
+    end
+    return false
+end
+
+local function KeepWanted(control)
+    control.wantShown = not control:IsHidden()
+    local show, hide, setHidden, onHide = control.Show, control.Hide, control.SetHidden, control.OnHide
+    -- Its own Show/Hide/SetHidden (from SetVisible or any other code) say what it wants; only an ancestor's reaches
+    -- OnHide without them.
+    control.Show = function(self)
+        self.wantShown = true
+        self.ownCall = true
+        show(self)
+        self.ownCall = false
+    end
+    control.Hide = function(self)
+        self.wantShown = false
+        self.ownCall = true
+        hide(self)
+        self.ownCall = false
+    end
+    control.SetHidden = function(self, hidden)
+        self.wantShown = not hidden
+        self.ownCall = true
+        setHidden(self, hidden)
+        self.ownCall = false
+    end
+    control.OnHide = function(self, hidden)
+        if not hidden and not self.ownCall and not self.wantShown then
+            return true -- an ancestor's Show: it stays hidden, and so do its children
+        end
+        if onHide then
+            return onHide(self, hidden)
+        end
+        return false
+    end
+end
+
+--- Hides or shows only on a change. The control keeps that state over its ancestors' Show (see KeepWanted), and a
+--- Show under a hidden ancestor waits for it. `visible` must be a boolean.
 function SetVisible(control, visible)
     visible = visible and true or false
+    if not control.wantShownKept then
+        control.wantShownKept = true
+        KeepWanted(control)
+    end
+    control.wantShown = visible
     if visible == control:IsHidden() then
         if visible then
-            control:Show()
+            if not AncestorHidden(control) then
+                control:Show()
+            end
         else
             control:Hide()
         end

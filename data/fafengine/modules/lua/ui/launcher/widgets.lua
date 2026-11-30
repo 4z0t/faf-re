@@ -43,6 +43,33 @@ function MapTitle(map)
     return map or ''
 end
 
+local mapPictures = setmetatable({}, { __mode = 'k' }) -- frames with a map picture (tests; pieces in frame.pictureParts)
+
+--- How many map pictures' pieces draw although their page (an ancestor) is hidden, and how many pictures there are
+--- (tests: a picture that came in after its page was left must not draw over the page shown).
+function StrayMapPictures()
+    local stray, total = 0, 0
+    for frame in mapPictures do
+        local alive = pcall(frame.IsHidden, frame)
+        if alive then
+            total = total + 1
+            for _, piece in frame.pictureParts do
+                if not piece:IsHidden() then
+                    local parent = piece:GetParent()
+                    while parent do
+                        if parent:IsHidden() then
+                            stray = stray + 1
+                            break
+                        end
+                        parent = parent:GetParent()
+                    end
+                end
+            end
+        end
+    end
+    return stray, total
+end
+
 --- A map's picture in `frame` (a panel): the map's own preview when it's on this computer, else FAF's preview of it
 --- (mappreviews.lua; a bar runs along the frame while it downloads), else a map icon.
 function MapPicture(frame)
@@ -145,6 +172,8 @@ function MapPicture(frame)
         end
         Theme.SetVisible(bar, moving)
     end
+    frame.pictureParts = { picture, remote, placeholder, bar }
+    mapPictures[frame] = true
     return picture
 end
 
