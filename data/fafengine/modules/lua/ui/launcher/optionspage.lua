@@ -8,6 +8,7 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/fafengine/modules/lua/ui/launcher/theme.lua')
+local Anim = import('/fafengine/modules/lua/ui/launcher/anim.lua')
 local Widgets = import('/fafengine/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -411,11 +412,47 @@ function Build(launcher, page)
         row.fill.Top:Set(row.track.Top)
         row.fill.Height:Set(row.track.Height)
         row.fill:DisableHitTest()
+        -- The knob, centred on the track, and a glow behind it that shows while the mouse is over the slider.
+        row.halo = Theme.Rect(area, C.clear)
+        row.halo:DisableHitTest()
         row.knob = Theme.Rect(area, C.text)
-        row.knob.Top:Set(function() return row.track.Top() - Scale(7) end)
+        row.knob.Top:Set(function()
+            return row.track.Top() + math.floor(row.track.Height() / 2) - math.floor(row.knob.Height() / 2)
+        end)
         row.knob.Width:Set(Scale(6))
         row.knob.Height:Set(Scale(18))
+        row.knob.Depth:Set(function() return row.halo.Depth() + 1 end)
         row.knob:DisableHitTest()
+        row.halo.Left:Set(function() return row.knob.Left() - Scale(5) end)
+        row.halo.Right:Set(function() return row.knob.Right() + Scale(5) end)
+        row.halo.Top:Set(function() return row.knob.Top() - Scale(4) end)
+        row.halo.Bottom:Set(function() return row.knob.Bottom() + Scale(4) end)
+        Theme.SizeFromEdges(row.halo)
+        -- Hover (1): the knob grows and glows and the track lightens; a drag (1.6) glows brighter. A short tween, at
+        -- once with Reduce motion.
+        row.hover = 0
+        local function PaintHover(level)
+            row.hover = level
+            local grow = math.min(1, level)
+            row.knob.Width:Set(Scale(6 + 4 * grow))
+            row.knob.Height:Set(Scale(18 + 6 * grow))
+            row.track:SetSolidColor(Theme.Mix(C.line, C.lineStrong, grow))
+            row.halo:SetSolidColor(level > 0 and Theme.WithAlpha(C.accent, 0.2 * level) or C.clear)
+        end
+        row.SetHover = function(level, now)
+            local from = row.hover or 0
+            if from == level then
+                return
+            end
+            if now then
+                Anim.Run(row.knob, 0, function() end)
+                PaintHover(level)
+                return
+            end
+            Anim.Run(row.knob, 0.12, function(t)
+                PaintHover(from + (level - from) * t)
+            end)
+        end
         row.value = Theme.Text(area, '', 14, C.gold)
         row.value.Right:Set(function() return area.Right() - Scale(16) end)
         row.value.Top:Set(function() return top() + Scale(18) end)
@@ -448,18 +485,32 @@ function Build(launcher, page)
             end
             if event.Type == 'MouseEnter' then
                 view.help:SetText(Help(item), C.muted) -- the row's hover area is under the slider
+                if not row.dragging then
+                    row.SetHover(1)
+                end
+            elseif event.Type == 'MouseExit' then
+                if not row.dragging then
+                    row.SetHover(0)
+                end
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 -- The mouse stays with the slider until the button is let go, wherever it moves meanwhile.
                 row.dragging = true
+                row.SetHover(1.6)
                 AddInputCapture(self)
                 SliderAt(event.MouseX)
                 return true
             elseif event.Type == 'MouseMotion' and row.dragging then
                 SliderAt(event.MouseX)
                 return true
+            elseif event.Type == 'MouseMotion' then
+                -- After a drag that ended outside, coming back sends no MouseEnter: a move over the slider is enough.
+                row.SetHover(1)
             elseif event.Type == 'ButtonRelease' and row.dragging then
                 row.dragging = false
                 RemoveInputCapture(self)
+                local inside = event.MouseX >= self.Left() and event.MouseX <= self.Right() and
+                    event.MouseY >= self.Top() and event.MouseY <= self.Bottom()
+                row.SetHover(inside and 1 or 0)
                 return true
             elseif event.Type == 'WheelRotation' then
                 local custom = item.custom
@@ -524,6 +575,11 @@ function Build(launcher, page)
             Theme.SetVisible(row.track, isSlider)
             Theme.SetVisible(row.fill, isSlider)
             Theme.SetVisible(row.knob, isSlider)
+            Theme.SetVisible(row.halo, isSlider)
+            if row.hover > 0 and not isSlider then
+                row.dragging = false
+                row.SetHover(0, true) -- the row shows another option now
+            end
             Theme.SetVisible(row.value, isSlider)
             Theme.SetVisible(row.sliderArea, isSlider)
             Theme.SetVisible(row.use, kind == 'profile' or kind == 'manage')
@@ -544,7 +600,9 @@ function Build(launcher, page)
                     local share = (custom.max > custom.min) and ((value or custom.min) - custom.min) / (custom.max - custom.min) or 0
                     share = math.max(0, math.min(1, share))
                     row.fill.Width:Set(function() return math.floor(row.track.Width() * share) end)
-                    row.knob.Left:Set(function() return row.track.Left() + math.floor(row.track.Width() * share) - Scale(3) end)
+                    row.knob.Left:Set(function()
+                        return row.track.Left() + math.floor(row.track.Width() * share) - math.floor(row.knob.Width() / 2)
+                    end)
                     Theme.SetText(row.value, SliderText(item, value))
                 end
             elseif kind == 'profile' then
@@ -564,7 +622,7 @@ function Build(launcher, page)
         for i = shown + 1, table.getn(self.rows) do
             local row = self.rows[i]
             row.entry = nil
-            for _, control in { row.back, row.title, row.about, row.heading, row.choice, row.track, row.fill, row.knob, row.value,
+            for _, control in { row.back, row.title, row.about, row.heading, row.choice, row.track, row.fill, row.halo, row.knob, row.value,
                 row.sliderArea, row.use } do
                 Theme.SetVisible(control, false)
             end
