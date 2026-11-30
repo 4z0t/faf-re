@@ -464,6 +464,8 @@ add_executable(faf_remote_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/re
   "${PROJECT_SOURCE_DIR}/tests/remote/ViewAuditTests.cpp"
   # Plan WP5.14: the command-records lane, the server's per-view routes and the client's applier.
   "${PROJECT_SOURCE_DIR}/tests/remote/CommandLaneTests.cpp"
+  # The decals and sounds lanes: their framing, the server's per-army decal routes, the client's receiver.
+  "${PROJECT_SOURCE_DIR}/tests/remote/DecalSoundLaneTests.cpp"
   # Plan WP9.5: a beam's create parameters from the server's recorder, through the lane, into the client's beam.
   "${PROJECT_SOURCE_DIR}/src/server/EffectOpEncoder.cpp" "${PROJECT_SOURCE_DIR}/src/server/EffectOpRecorder.cpp")
 target_link_libraries(faf_remote_tests PRIVATE faf_sim gtest_main)

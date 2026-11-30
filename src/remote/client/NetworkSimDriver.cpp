@@ -313,6 +313,19 @@ namespace faf::remote::client
       static_cast<double>(mLaneBytes[4]) / 1024.0,
       static_cast<double>(mLaneBytes[5]) / 1024.0
     );
+    // The decals and sounds lanes as this client applied them.
+    gpg::Logf(
+      "server driver %s: decals %llu added (%llu splats), %llu removed; sounds %llu one-shots, %llu loops started; "
+      "%llu "
+      "bad lanes or unknown names",
+      when,
+      static_cast<unsigned long long>(views.decalsAdded),
+      static_cast<unsigned long long>(views.splatsAdded),
+      static_cast<unsigned long long>(views.decalsRemoved),
+      static_cast<unsigned long long>(views.oneShots),
+      static_cast<unsigned long long>(views.loopStarts),
+      static_cast<unsigned long long>(views.decalSoundFailures)
+    );
     // Plan WP5.14: the command-records lanes as this client applied them.
     if (mViews) {
       const wire::SCommandLaneCounts& commands = mViews->Commands().Counts();
@@ -871,6 +884,14 @@ namespace faf::remote::client
     // The game's fog setting, as a lockstep sim's beat carries it (SimTick): the session copies it into ren_FogOfWar,
     // which decides the fog overlay, terrain and unit visibility. Left false, every server game showed the whole map.
     packet->mFogOfWar = mViews->Info().fogOfWar;
+    // Who paused the game (the view's beat-state lane): the session's pause state (`SessionIsPaused`) is the beat's,
+    // as a lockstep sim's beat gives it. Left -1, the engine took a paused game for running, so FAF's pause button
+    // asked for a pause again where it meant to resume.
+    packet->mPausedBy = view.pausedBy;
+    if (view.pausedBy != mPausedByLogged) {
+      mPausedByLogged = view.pausedBy;
+      gpg::Logf("server driver: beat %u %s", view.beat, view.pausedBy < 0 ? "runs" : "is paused");
+    }
     packet->mFocusArmy = mFocusGranted.load(std::memory_order_relaxed) == kNoFocusGranted
       ? mViews->Info().army
       : mFocusGranted.load(std::memory_order_relaxed);

@@ -176,6 +176,7 @@ namespace faf::remote::client
     moho::RRuleGameRules& mRules;
     CRemoteClientManager mClientManager;
     moho::CMarshaller mMarshaller;
+    std::int32_t mPausedByLogged = -1; // the last pause state logged
     std::unique_ptr<CServerViewClient> mViews;
     CSpeedMeter mSpeedMeter; // plan WP10.7: what applying a view costs
     static constexpr int kNoFocusGranted = -1000;

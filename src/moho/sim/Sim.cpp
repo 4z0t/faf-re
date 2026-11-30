@@ -74,6 +74,7 @@ namespace
 
 // Engine addition (dedicated-server plan WPL.4), declared in CSimSoundManager.h.
 moho::SoundEnabledHook moho::sSoundEnabled = nullptr;
+bool moho::sSimSoundsForClients = false;
 
 bool moho::ren_Steering = false;
 bool moho::sim_KeepAllLogFiles = false;

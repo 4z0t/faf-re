@@ -55,6 +55,7 @@
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "gpg/core/streams/BinaryReader.h"
+#include "moho/audio/CSimSoundManager.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/NetConVars.h"
 #include "moho/net/CMessageStream.h"
@@ -2391,6 +2392,8 @@ namespace
     const float mapSizeX = mapBounds.Max.x - mapBounds.Min.x;
     const float mapSizeZ = mapBounds.Max.z - mapBounds.Min.z;
 
+    // The sim's sounds go to the players (the views' sounds lane): its sound manager is made without audio here.
+    moho::sSimSoundsForClients = true;
     // Each player's view, before the driver: the sync walk's observer sees the sim from its first beat.
     const faf::remote::wire::SContentTables contentTables = faf::remote::BuildContentTables(*rules);
     std::unique_ptr<faf::server::CServerViews> views;

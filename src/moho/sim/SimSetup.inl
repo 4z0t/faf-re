@@ -156,7 +156,7 @@ void Sim::Setup(
   // sound is not disabled.
   // Engine addition (plan WPL.4): the configuration is the client's, tested through
   // sSoundEnabled (CSimSoundManager.h).
-  if (sSoundEnabled != nullptr && sSoundEnabled()) {
+  if (sSimSoundsForClients || (sSoundEnabled != nullptr && sSoundEnabled())) {
     auto* const newSoundManager = new CSimSoundManager(this);
     CSimSoundManager* const previousSoundManager = mSoundManager;
     mSoundManager = newSoundManager;

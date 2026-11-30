@@ -28,6 +28,12 @@ namespace moho
    */
   using SoundEnabledHook = bool (*)();
   extern SoundEnabledHook sSoundEnabled;
+  /**
+   * Engine addition, server mode: a game server's sim makes its sound manager without audio of its own, as its
+   * requests are what the players' clients play (remote/wire/DecalSoundLanes.h). The sim plays the same either way:
+   * lockstep players with and without sound stay in sync. Defined in moho/sim/Sim.cpp; set by the server program.
+   */
+  extern bool sSimSoundsForClients;
 
   /**
    * VFTABLE: 0x00E35A50
