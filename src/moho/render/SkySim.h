@@ -29,6 +29,7 @@ namespace moho
   extern int ren_SkySim;
   extern int ren_Clouds;
   extern int ren_CloudsHalf;
+  extern float ren_CloudShadows;
   extern int ren_SkySimDecals;
 
   class SkySim
@@ -49,6 +50,12 @@ namespace moho
      */
     bool RenderClouds();
 
+    /**
+     * `ren_CloudShadows`: the clouds' shadows over the bound colour target from the bound depth, with this frame's sky
+     * constants. Call it after the opaque meshes, before effects and water, with the view's viewport set.
+     */
+    void RenderCloudShadows(const GeomCamera3& camera);
+
   private:
     [[nodiscard]] bool IsSupported();
 
@@ -65,6 +72,10 @@ namespace moho
     std::shared_ptr<gpg::gal::GpuProgram> mCloudsHalfProgram; // ren_CloudsHalf: the march
     std::shared_ptr<gpg::gal::GpuProgram> mCloudsUpProgram;   // and the blend up
     std::shared_ptr<gpg::gal::GpuBuffer> mCloudTerms;
+    std::shared_ptr<gpg::gal::GpuProgram> mShadowProgram;
+    std::shared_ptr<gpg::gal::GpuProgram> mShadowBlendProgram;
+    std::shared_ptr<gpg::gal::GpuBuffer> mShadowTerms;
+    std::uint32_t mShadowTermsCapacity = 0U;
     std::uint32_t mCloudTermsCapacity = 0U;
     std::vector<std::uint8_t> mLastConstants; // the last Render's constants, for RenderClouds
     std::shared_ptr<gpg::gal::GpuBuffer> mTransmittance;

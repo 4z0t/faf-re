@@ -27,7 +27,8 @@ cbuffer SkySimConstants : register(b0)
     float4 HorizonColor;// the map's horizon colour (display values), then the brightness multiplier
     float4 Output;      // 1: the frame is floating point (ren_Hdr); clouds on; time in seconds; cloud coverage
     float4 Clouds;      // cloud steps, density per km, layer bottom and top over the ground (km)
-    float4 World;       // the camera's place on the map in km (x, z), so the clouds stay put as it moves; unused
+    float4 World;       // the camera's place on the map in km (x, z), so the clouds stay put as it moves; its height in
+                        // world units; the cloud shadows' strength (0..1)
     float4 SunTint;     // the map's sun colour, brightest channel 1, for the clouds' sunlit side; unused
 };
 
@@ -37,6 +38,10 @@ StructuredBuffer<float4> TransmittanceTable : register(t0);
 StructuredBuffer<float4> MultiScatterTable : register(t1);
 StructuredBuffer<float4> SkyViewTable : register(t2);
 StructuredBuffer<float4> NoiseVolume : register(t3); // kNoiseSize^3: low-frequency shape, detail, unused, unused
+#ifdef __spirv__
+[[vk::binding(10, 0)]]
+#endif
+Texture2D<float> SceneDepth : register(t6); // the bound depth, for the cloud shadows
 
 static const float kPi = 3.14159265;
 static const float kBottom = 6360.0;     // planet radius, km
@@ -624,6 +629,55 @@ float4 CloudsUpPS(float4 position : SV_Position) : SV_Target
         discard;
     }
     return float4(Encode(clouds.rgb / opacity), opacity);
+}
+
+// ren_CloudShadows: per half-resolution sample, the world point the depth shows, then the cloud along the sun's ray
+// from it, four samples through the layer (in km, a world unit taken as 20 m as for the clouds): {darkening, 0, 0, 0}.
+[numthreads(8, 8, 1)]
+void CloudShadowCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 size = uint2((uint)ceil(ViewRect.z * 0.5), (uint)ceil(ViewRect.w * 0.5));
+    if (id.x >= size.x || id.y >= size.y) {
+        return;
+    }
+    const int2 pixel = int2(ViewRect.xy) + int2(id.xy) * 2;
+    const float depth = SceneDepth.Load(int3(pixel, 0));
+    float shade = 0.0;
+    const float3 sun = normalize(Sun.xyz);
+    if (depth > 0.0 && depth < 1.0 && sun.y > 0.05) {
+        const float2 local = (float2(pixel) + 0.5 - ViewRect.xy) / ViewRect.zw;
+        const float4 rel = mul(float4(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0, depth, 1.0), InverseViewProjection);
+        const float3 offset = rel.xyz / rel.w; // world units from the camera
+        // The point in the clouds' frame: km on the map, at ground height.
+        const float3 p = float3(World.x + offset.x * 0.02, kCameraHeight, World.y + offset.z * 0.02);
+        const float tEnter = (Clouds.z - kCameraHeight) / sun.y;
+        const float tExit = (Clouds.w - kCameraHeight) / sun.y;
+        const float dt = (tExit - tEnter) / 4.0;
+        float optical = 0.0;
+        [unroll]
+        for (int i = 0; i < 4; ++i) {
+            optical += CloudDensity(p + sun * (tEnter + (i + 0.5) * dt), false) * dt;
+        }
+        shade = (1.0 - exp(-optical)) * World.w;
+    }
+    Out0[id.y * size.x + id.x] = float4(shade, 0.0, 0.0, 0.0);
+}
+
+// The shadows over the frame (alpha blending towards black, alpha untouched): bilinear between the samples (t1).
+float4 CloudShadowPS(float4 position : SV_Position) : SV_Target
+{
+    const uint2 size = uint2((uint)ceil(ViewRect.z * 0.5), (uint)ceil(ViewRect.w * 0.5));
+    const float2 at = (floor(position.xy) - ViewRect.xy) * 0.5;
+    const float2 base = floor(at);
+    const float2 f = at - base;
+    const int2 c0 = clamp(int2(base), int2(0, 0), int2(size) - 1);
+    const int2 c1 = clamp(int2(base) + 1, int2(0, 0), int2(size) - 1);
+    const float shade = lerp(lerp(MultiScatterTable[c0.y * size.x + c0.x].x, MultiScatterTable[c0.y * size.x + c1.x].x, f.x),
+                             lerp(MultiScatterTable[c1.y * size.x + c0.x].x, MultiScatterTable[c1.y * size.x + c1.x].x, f.x), f.y);
+    if (shade <= 1.0e-3) {
+        discard;
+    }
+    return float4(0.0, 0.0, 0.0, shade);
 }
 )hlsl";
 } // namespace moho

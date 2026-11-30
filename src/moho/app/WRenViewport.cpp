@@ -2168,6 +2168,10 @@ void moho::WRenViewport::RenderWorldView(
       bounce.Render(*mCam, *frameCopy, waterLevel, mScreenPos.x, mScreenPos.y, mScreenSize.x, mScreenSize.y);
     }
   }
+  // Engine addition (ren_Clouds): the clouds' shadows on the opaque scene, before effects and water.
+  if (terrain != nullptr) {
+    moho::SkySim::Get().RenderCloudShadows(*mCam);
+  }
   // Engine addition (ren_Weather): wet ground, puddles and snow on the opaque scene, before effects and water.
   moho::Weather& weather = moho::Weather::Get();
   const bool weatherActive = terrain != nullptr && weather.IsActive();

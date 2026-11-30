@@ -31,6 +31,7 @@ namespace moho
   float ren_CloudsDensity = 12.0f;
   int ren_CloudsSteps = 48;
   int ren_CloudsHalf = 1;
+  float ren_CloudShadows = 0.45f;
 
   namespace
   {
@@ -75,6 +76,11 @@ namespace moho
       "ren_Clouds: 1 (the default) marches the clouds at half resolution and blends them up (a quarter of the cost), "
       "0 marches every pixel.",
       &ren_CloudsHalf
+    );
+    TConVar<float> gTConVar_ren_CloudShadows(
+      "ren_CloudShadows",
+      "ren_Clouds: how dark the clouds' shadows on the ground are, 0 (none) to 1 (0.45 the default).",
+      &ren_CloudShadows
     );
     TConVar<float> gTConVar_ren_CloudsCoverage(
       "ren_CloudsCoverage",
@@ -184,6 +190,14 @@ namespace moho
         draw.name = "SkySimCloudsUp";
         draw.pixelEntry = "CloudsUpPS";
         mCloudsUpProgram = device->CreateGpuProgram(draw);
+        compute.name = "SkySimCloudShadow";
+        compute.computeEntry = "CloudShadowCS";
+        mShadowProgram = device->CreateGpuProgram(compute);
+        draw.name = "SkySimCloudShadowBlend";
+        draw.pixelEntry = "CloudShadowPS";
+        draw.blend = gpg::gal::GpuBlend::AlphaBlend;
+        draw.colorWriteMask = 0x07U;
+        mShadowBlendProgram = device->CreateGpuProgram(draw);
         compute.name = "SkySimCloudsHalf";
         compute.computeEntry = "CloudsHalfCS";
         mCloudsHalfProgram = device->CreateGpuProgram(compute);
@@ -262,6 +276,8 @@ namespace moho
     // A world unit is about 20 m (a 5 km map is 256 units across).
     constants.world[0] = camera.inverseView.r[3].x * kKilometresPerUnit;
     constants.world[1] = camera.inverseView.r[3].z * kKilometresPerUnit;
+    constants.world[2] = camera.inverseView.r[3].y;
+    constants.world[3] = std::clamp(ren_CloudShadows, 0.0f, 1.0f);
     const Wm3::Vector3f sunColor = terrain->GetSunColor();
     const float brightest = std::max({sunColor.X(), sunColor.Y(), sunColor.Z(), 1.0e-4f});
     constants.sunTint[0] = std::max(sunColor.X(), 0.0f) / brightest;
@@ -341,6 +357,60 @@ namespace moho
     draw.instanceCount = 1U;
     mDevice->DrawGpuProgram(draw);
     return true;
+  }
+
+  void SkySim::RenderCloudShadows(
+    const GeomCamera3& camera
+  )
+  {
+    if (
+      ren_Clouds == 0 || ren_SkySim == 0 || ren_CloudShadows <= 0.0f || !mSupported || mShadowProgram == nullptr ||
+      mShadowBlendProgram == nullptr || mLastConstants.size() != sizeof(SkySimConstants)
+    ) {
+      return;
+    }
+    SkySimConstants constants{};
+    std::memcpy(static_cast<void*>(&constants), mLastConstants.data(), sizeof(constants));
+    // This frame's camera (the sky pass ran with the same one).
+    constants.inverseViewProjection = EyeRelativeInverseViewProjection(camera);
+    const auto halfWidth = static_cast<std::uint32_t>(std::ceil(constants.viewRect[2] * 0.5f));
+    const auto halfHeight = static_cast<std::uint32_t>(std::ceil(constants.viewRect[3] * 0.5f));
+    if (halfWidth == 0U || halfHeight == 0U) {
+      return;
+    }
+    const std::uint32_t needed = halfWidth * halfHeight;
+    if (mShadowTerms == nullptr || needed > mShadowTermsCapacity) {
+      gpg::gal::GpuBufferDesc desc{};
+      desc.name = "SkySimCloudShadows";
+      desc.stride = 4U * sizeof(float);
+      desc.capacity = needed;
+      desc.shaderWrite = true;
+      mShadowTerms = mDevice->CreateGpuBuffer(desc);
+      mShadowTermsCapacity = mShadowTerms != nullptr ? needed : 0U;
+      if (mShadowTerms == nullptr) {
+        return;
+      }
+    }
+    const gpg::gal::RenderProfileScope profile("SkySimCloudShadows"); // FAF instrumentation
+    gpg::gal::GpuDispatch dispatch{};
+    dispatch.program = mShadowProgram.get();
+    dispatch.bindings.constants = &constants;
+    dispatch.bindings.constantBytes = sizeof(constants);
+    dispatch.bindings.readBuffers[3] = mNoise.get();
+    dispatch.bindings.writeBuffers[0] = mShadowTerms.get();
+    dispatch.bindings.readBoundDepth = true;
+    dispatch.groupsX = (halfWidth + 7U) / 8U;
+    dispatch.groupsY = (halfHeight + 7U) / 8U;
+    mDevice->DispatchGpuProgram(dispatch);
+
+    gpg::gal::GpuDrawCall draw{};
+    draw.program = mShadowBlendProgram.get();
+    draw.bindings.constants = &constants;
+    draw.bindings.constantBytes = sizeof(constants);
+    draw.bindings.readBuffers[1] = mShadowTerms.get();
+    draw.vertexCountPerInstance = 3U;
+    draw.instanceCount = 1U;
+    mDevice->DrawGpuProgram(draw);
   }
 
   bool SkySim::RenderClouds()
