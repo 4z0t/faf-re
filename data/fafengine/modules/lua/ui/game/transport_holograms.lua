@@ -48,25 +48,82 @@ local function GetCargoUnits(transport)
     return {}
 end
 
-local function FindUnloadWaypoint(transport)
-    if not transport or not transport.GetCommandQueue then return nil end
-    local queue = transport:GetCommandQueue()
-    if not queue then return nil end
-    for _, cmd in ipairs(queue) do
-        local cmdType = cmd.type or cmd.commandType
-        if cmdType == 'Unload' or cmdType == 'TransportUnloadUnits' or cmdType == 'TransportUnloadSpecificUnits' or cmdType == 'DetachFromTransport' or cmdType == 'UnitCommandUnload' then
-            local pos = cmd.position or cmd.target
-            if pos then
-                local px = pos[1] or pos.x
-                local py = pos[2] or pos.y or 0
-                local pz = pos[3] or pos.z
-                if px and pz then
-                    return { px, py, pz }
-                end
+local function IsUnloadCommand(cmdType)
+    return cmdType == 'Unload' or cmdType == 'TransportUnloadUnits' or cmdType == 'TransportUnloadSpecificUnits'
+        or cmdType == 'DetachFromTransport' or cmdType == 'UnitCommandUnload'
+end
+
+local function CommandPosition(cmd)
+    local pos = cmd.position or cmd.target
+    if not pos then return nil end
+    local px = pos[1] or pos.x
+    local py = pos[2] or pos.y or 0
+    local pz = pos[3] or pos.z
+    if px and pz then
+        return { px, py, pz }
+    end
+    return nil
+end
+
+--- Whether the unload `cmd` of picked cargo drops `unit`: the order names it (the sim's copy of its units),
+--- or, before that copy first arrives, the order is in the unit's own queue.
+local function SpecificUnloadDrops(cmd, unit, uid)
+    if type(cmd.unloadUnits) == 'table' then
+        for _, id in ipairs(cmd.unloadUnits) do
+            if id == uid then return true end
+        end
+    end
+    if cmd.ID and unit.GetCommandQueue then
+        local ok, queue = pcall(unit.GetCommandQueue, unit)
+        if ok and type(queue) == 'table' then
+            for _, own in ipairs(queue) do
+                if own.ID == cmd.ID then return true end
             end
         end
     end
-    return nil
+    return false
+end
+
+--- Where each carried unit leaves the transport: { [entityId] = drop point }, the points in queue order as
+--- { position, count }. An unload of picked cargo drops the units it names; a plain unload drops all the rest,
+--- so orders after it drop nothing. A unit no queued unload drops gets no entry.
+local function FindCargoDropPoints(transport, cargo)
+    local dropOf, points = {}, {}
+    if not transport or not transport.GetCommandQueue then return dropOf, points end
+    local queue = transport:GetCommandQueue()
+    if not queue then return dropOf, points end
+
+    local ids = {}
+    for i, unit in ipairs(cargo) do
+        ids[i] = unit.GetEntityId and unit:GetEntityId()
+    end
+
+    local left = 0
+    for i = 1, table.getn(cargo) do
+        if ids[i] then left = left + 1 end
+    end
+
+    for _, cmd in ipairs(queue) do
+        if left == 0 then break end
+        local cmdType = cmd.type or cmd.commandType
+        local pos = IsUnloadCommand(cmdType) and CommandPosition(cmd)
+        if pos then
+            local point = { position = pos, count = 0 }
+            for i, unit in ipairs(cargo) do
+                local uid = ids[i]
+                if uid and not dropOf[uid]
+                    and (cmdType ~= 'TransportUnloadSpecificUnits' or SpecificUnloadDrops(cmd, unit, uid)) then
+                    dropOf[uid] = point
+                    point.count = point.count + 1
+                    left = left - 1
+                end
+            end
+            if point.count > 0 then
+                table.insert(points, point)
+            end
+        end
+    end
+    return dropOf, points
 end
 
 TransportHolograms = {
@@ -232,16 +289,12 @@ function TransportHolograms:Update()
         if isDead or (focusArmy >= 0 and army ~= focusArmy) then
             self:UnregisterTransport(tid)
         else
-            local unloadPos = FindUnloadWaypoint(transport)
-            if not unloadPos then
+            local cargo = GetCargoUnits(transport)
+            local dropOf, points = FindCargoDropPoints(transport, cargo)
+            if table.getn(points) == 0 then
                 self:ClearHologramsForTransport(tid)
             else
-                local cargo = GetCargoUnits(transport)
-                if table.getn(cargo) == 0 then
-                    self:ClearHologramsForTransport(tid)
-                else
-                    self:SyncHologramsForTransport(tid, transport, cargo, unloadPos)
-                end
+                self:SyncHologramsForTransport(tid, transport, cargo, dropOf)
             end
         end
     end
@@ -271,9 +324,10 @@ function TransportHolograms:Update()
     end
 end
 
-function TransportHolograms:SyncHologramsForTransport(tid, transport, cargo, unloadPos)
-    local count = table.getn(cargo)
-    local radius = (count > 1) and (1.8 + 0.4 * math.sqrt(count)) or 0.0
+--- `dropOf` from FindCargoDropPoints: each drop point gets a ring of the units it drops; a unit no unload
+--- drops has no hologram.
+function TransportHolograms:SyncHologramsForTransport(tid, transport, cargo, dropOf)
+    local placedAt = {} -- [drop point] = units placed on its ring so far
 
     -- Existing holograms for this transport
     local existing = {}
@@ -285,13 +339,19 @@ function TransportHolograms:SyncHologramsForTransport(tid, transport, cargo, unl
     end
 
     local currentCargoIds = {}
-    for i, unit in ipairs(cargo) do
+    for _, unit in ipairs(cargo) do
         local uid = unit.GetEntityId and unit:GetEntityId()
-        if uid then
+        local point = uid and dropOf[uid]
+        if point then
             currentCargoIds[uid] = true
 
-            -- Calculate world position
-            local angle = (count > 1) and (2.0 * math.pi * (i - 1) / count) or 0.0
+            -- Calculate world position: the unit's place on its drop point's ring
+            local unloadPos = point.position
+            local count = point.count
+            local slot = placedAt[point] or 0
+            placedAt[point] = slot + 1
+            local radius = (count > 1) and (1.8 + 0.4 * math.sqrt(count)) or 0.0
+            local angle = (count > 1) and (2.0 * math.pi * slot / count) or 0.0
             local gx = unloadPos[1] + radius * math.cos(angle)
             local gz = unloadPos[3] + radius * math.sin(angle)
             local gy = GetSurfaceY(gx, gz, unloadPos[2]) + 0.1

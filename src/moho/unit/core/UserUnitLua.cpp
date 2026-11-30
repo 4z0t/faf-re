@@ -107,6 +107,7 @@ namespace
   constexpr const char* kCommandQueueIdKey = "ID";
   constexpr const char* kCommandQueueTypeKey = "type";
   constexpr const char* kCommandQueuePositionKey = "position";
+  constexpr const char* kCommandQueueUnloadUnitsKey = "unloadUnits";
   constexpr const char* kFactoryQueueItemIdKey = "id";
   constexpr const char* kFactoryQueueItemCountKey = "count";
   constexpr const char* kShowQueueCategoryName = "SHOWQUEUE";
@@ -2547,6 +2548,20 @@ int moho::cfunc_UserUnitGetCommandQueueL(
       const Wm3::Vector3<float> commandPosition = ResolveHelperTargetPosition(*helper, session);
       LuaPlus::LuaObject positionObject = SCR_ToLua<Wm3::Vector3<float>>(state, commandPosition);
       row.SetObject(kCommandQueuePositionKey, positionObject);
+
+      // Engine addition (`ui_TransportPreOrders`): an unload of picked cargo names the units it drops, as
+      // `GetEntityId` strings, so the drop holograms (transport_holograms.lua) put each carried unit at the
+      // unload that drops it. The sim's copy of the order's units; empty until it first arrives.
+      if (ui_TransportPreOrders && commandTypeValue == EUnitCommandType::UNITCOMMAND_TransportUnloadSpecificUnits) {
+        LuaPlus::LuaObject unitIds;
+        unitIds.AssignNewTable(state, static_cast<int>(helper->mVariableData.mEntIds.size()), 0);
+        int unitIndex = 1;
+        for (const EntId entityId : helper->mVariableData.mEntIds) {
+          const fa::string entityIdText = gpg::STR_Printf("%d", static_cast<std::int32_t>(entityId));
+          unitIds.SetString(unitIndex++, entityIdText.c_str());
+        }
+        row.SetObject(kCommandQueueUnloadUnitsKey, unitIds);
+      }
 
       queueTable.SetObject(tableIndex++, row);
     }
