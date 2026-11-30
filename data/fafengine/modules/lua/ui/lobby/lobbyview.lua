@@ -390,8 +390,7 @@ local function MakeSlotRow(view, parent, slot, layout)
     LayoutHelpers.SetDimensions(ready, 20, 20)
     CenterOnColumn(ready, row, 'ready', layout)
     LayoutHelpers.AtVerticalCenterIn(ready, row)
-    ready.check = Theme.Icon(ready, 'check', 14, C.good, 2.6)
-    LayoutHelpers.AtCenterIn(ready.check, ready)
+    ready.check = Theme.Tick(ready, 20, 14, C.good, 2.6)
     parts.ready = ready
 
     local menu = Theme.Button(row, '', function()
