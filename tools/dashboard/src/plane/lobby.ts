@@ -200,7 +200,7 @@ function profileLine(uid: number): Child {
   if (profile === null || profile === undefined) return null;
   const year = typeof profile.since === "string" && profile.since.length >= 4 ? profile.since.slice(0, 4) : "";
   const parts = profile.ratings
-    .slice()
+    .filter((r) => r.games > 0) // a leaderboard never played has no rating to speak of
     .sort((a, b) => b.games - a.games)
     .slice(0, 3)
     .map((r) => `${r.leaderboard.replace(/_/g, " ")} ${Math.round(r.rating)} (${r.games} games)`);
