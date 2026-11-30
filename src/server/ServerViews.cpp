@@ -40,10 +40,12 @@ namespace faf::server
     const float mapSizeX,
     const float mapSizeZ,
     const std::int32_t army,
-    const std::uint32_t source
+    const std::uint32_t source,
+    const bool fogOfWar
   )
   {
-    std::vector<std::uint8_t> message(1u + 2u * sizeof(float) + sizeof(army) + sizeof(source));
+    // The fog byte last: a client that reads only the first fields still takes the message (ReadGameInfo).
+    std::vector<std::uint8_t> message(1u + 2u * sizeof(float) + sizeof(army) + sizeof(source) + 1u);
     message[0] = static_cast<std::uint8_t>(remote::net::ESeatMessage::GameInfo);
     std::uint8_t* out = message.data() + 1;
     const float sizes[2] = {mapSizeX, mapSizeZ};
@@ -52,6 +54,8 @@ namespace faf::server
     std::memcpy(out, &army, sizeof(army));
     out += sizeof(army);
     std::memcpy(out, &source, sizeof(source));
+    out += sizeof(source);
+    *out = fogOfWar ? 1u : 0u;
     return message;
   }
 

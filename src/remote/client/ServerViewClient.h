@@ -30,13 +30,17 @@ namespace moho
 
 namespace faf::remote::client
 {
-  /** `GameInfo`: the map's size, the player's army (-1: none) and command source. */
+  /**
+   * `GameInfo`: the map's size, the player's army (-1: none), command source, and whether the game has fog of war (as
+   * the sim's beats carry it into `ren_FogOfWar`; a server without the byte means on, as every game but "none").
+   */
   struct SServerGameInfo
   {
     float mapSizeX = 0.0f;
     float mapSizeZ = 0.0f;
     std::int32_t army = -1;
     std::uint32_t source = 0;
+    bool fogOfWar = true;
   };
 
   /** Reads a whole `GameInfo` message (its kind byte first). */

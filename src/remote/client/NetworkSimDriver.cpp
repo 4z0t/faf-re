@@ -656,6 +656,14 @@ namespace faf::remote::client
       }
       // Again after a reconnect: the client keeps what it holds; the next view comes whole.
       if (!mViews) {
+        gpg::Logf(
+          "server driver: army %d, command source %u, map %.0f x %.0f, fog of war %s",
+          static_cast<int>(info.army),
+          static_cast<unsigned>(info.source),
+          static_cast<double>(info.mapSizeX),
+          static_cast<double>(info.mapSizeZ),
+          info.fogOfWar ? "on" : "off"
+        );
         mViews = std::make_unique<CServerViewClient>(mRules, info);
         // Plan WP9.3: the effects lane makes real effects, drawn from this session's cameras over its map.
         SEffectHostWorld world;
@@ -860,6 +868,9 @@ namespace faf::remote::client
     packet->mCurBeat = static_cast<std::int32_t>(view.beat);
     packet->mCurTick = static_cast<std::int32_t>(view.beat);
     packet->mAdvanced = true;
+    // The game's fog setting, as a lockstep sim's beat carries it (SimTick): the session copies it into ren_FogOfWar,
+    // which decides the fog overlay, terrain and unit visibility. Left false, every server game showed the whole map.
+    packet->mFogOfWar = mViews->Info().fogOfWar;
     packet->mFocusArmy = mFocusGranted.load(std::memory_order_relaxed) == kNoFocusGranted
       ? mViews->Info().army
       : mFocusGranted.load(std::memory_order_relaxed);

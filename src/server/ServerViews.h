@@ -40,7 +40,7 @@ namespace faf::server
 
   /** The `GameInfo` message for a player (remote/net/GameLinks.h). */
   [[nodiscard]] std::vector<std::uint8_t>
-  MakeGameInfo(float mapSizeX, float mapSizeZ, std::int32_t army, std::uint32_t source);
+  MakeGameInfo(float mapSizeX, float mapSizeZ, std::int32_t army, std::uint32_t source, bool fogOfWar);
 
   /**
    * Plan WP15.4 (#200): the pauses each player has been granted, by command source: the match's `Timeouts`, plus what

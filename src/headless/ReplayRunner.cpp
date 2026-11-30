@@ -813,7 +813,8 @@ namespace faf::headless
             mapBounds.Max.x - mapBounds.Min.x,
             mapBounds.Max.z - mapBounds.Min.z,
             playerArmy,
-            static_cast<std::uint32_t>(seat->GetIndex())
+            static_cast<std::uint32_t>(seat->GetIndex()),
+            true // the view bench replays FAF games, which have fog unless set to "none"
           )
         );
       }

@@ -8,11 +8,14 @@
 #include <cstdint>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <gtest/gtest.h>
 
 #include "moho/net/PeerFeatures.h"
 #include "remote/client/ServerConnect.h"
+#include "remote/client/ServerViewClient.h"
+#include "remote/net/GameLinks.h"
 
 namespace
 {
@@ -104,6 +107,34 @@ namespace
     faf::remote::EndServerSession(0);
     EXPECT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
     faf::remote::EndServerSession(0);
+  }
+
+  // The server's GameInfo says whether the game has fog of war (the client's beats carry it into ren_FogOfWar); a
+  // server from before that byte sends the shorter message, read as fog on.
+  TEST(
+    LaunchPath,
+    GameInfoCarriesFogOfWar
+  )
+  {
+    std::vector<std::uint8_t> message(1u + 4u * 4u + 1u, 0u);
+    message[0] = static_cast<std::uint8_t>(faf::remote::net::ESeatMessage::GameInfo);
+    message.back() = 0u; // a game set to FogOfWar "none"
+    faf::remote::client::SServerGameInfo info;
+    ASSERT_TRUE(faf::remote::client::ReadGameInfo(message, info));
+    EXPECT_FALSE(info.fogOfWar);
+    message.back() = 1u;
+    ASSERT_TRUE(faf::remote::client::ReadGameInfo(message, info));
+    EXPECT_TRUE(info.fogOfWar);
+
+    message.pop_back(); // an older server
+    faf::remote::client::SServerGameInfo older;
+    older.fogOfWar = false;
+    ASSERT_TRUE(faf::remote::client::ReadGameInfo(message, older));
+    EXPECT_TRUE(older.fogOfWar);
+
+    message.push_back(0u);
+    message.push_back(0u); // too long
+    EXPECT_FALSE(faf::remote::client::ReadGameInfo(message, info));
   }
 
   TEST(

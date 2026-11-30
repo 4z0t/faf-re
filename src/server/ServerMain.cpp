@@ -2387,6 +2387,9 @@ namespace
       }
       std::map<std::size_t, std::int32_t> viewPlayers;
       const auto& armies = sessionInfo->mLaunchInfo->mArmyLaunchInfo;
+      // As each army decides it (CArmyImpl, 0x006FECF6): fog unless the game option FogOfWar is "none".
+      const LuaPlus::LuaObject fogOption = config["GameOptions"]["FogOfWar"];
+      const bool fogOfWar = !(fogOption.IsString() && std::strcmp(fogOption.GetString(), "none") == 0);
       for (const moho::SLaunchClient& client : roster.Remotes()) {
         std::int32_t playerArmy = -1;
         for (std::size_t army = 0; army < armies.size(); ++army) {
@@ -2397,7 +2400,9 @@ namespace
           }
         }
         net->QueueView(client.uid, launchInfo);
-        net->QueueView(client.uid, faf::server::MakeGameInfo(mapSizeX, mapSizeZ, playerArmy, client.commandSource));
+        net->QueueView(
+          client.uid, faf::server::MakeGameInfo(mapSizeX, mapSizeZ, playerArmy, client.commandSource, fogOfWar)
+        );
         net->SetFocusRule(client.uid, playerArmy); // plan WP11.1: their SetFocusArmy keeps them on it
       }
       armyUids = viewPlayers;

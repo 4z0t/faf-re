@@ -22,7 +22,11 @@ namespace faf::remote::client
   )
   {
     constexpr std::size_t kSize = 1u + 2u * sizeof(float) + 2u * sizeof(std::int32_t);
-    if (message.size() != kSize || message[0] != static_cast<std::uint8_t>(net::ESeatMessage::GameInfo)) {
+    // A server before the fog byte sends kSize; with it, one byte more.
+    if (
+      (message.size() != kSize && message.size() != kSize + 1u) ||
+      message[0] != static_cast<std::uint8_t>(net::ESeatMessage::GameInfo)
+    ) {
       return false;
     }
     std::size_t at = 1;
@@ -33,6 +37,8 @@ namespace faf::remote::client
     std::memcpy(&out.army, message.data() + at, sizeof(std::int32_t));
     at += sizeof(std::int32_t);
     std::memcpy(&out.source, message.data() + at, sizeof(std::uint32_t));
+    at += sizeof(std::uint32_t);
+    out.fogOfWar = message.size() > at ? message[at] != 0u : true;
     return true;
   }
 
