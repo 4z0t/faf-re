@@ -783,7 +783,9 @@ namespace faf::server
       bool allGone = true;
       for (const auto& [uid, seat] : mSeats) {
         anyoneJoined = anyoneJoined || seat.joinedEver;
-        allGone = allGone && seat.gone;
+        // A seat nobody took doesn't keep it going: a lobby's seats wait as long as it is open (--join-seconds), so
+        // a host who left a lobby nobody else joined would otherwise hold the server until the lobby's time ran out.
+        allGone = allGone && (seat.gone || !seat.joinedEver);
       }
       if (anyoneJoined && allGone) {
         mEveryoneGone.store(true, std::memory_order_relaxed);
