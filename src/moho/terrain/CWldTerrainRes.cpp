@@ -47,6 +47,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/console/CVarAccess.h"
 #include "moho/render/Cartographic.h"
+#include "moho/render/EnvPrefilter.h"
 #include "moho/render/RCamManager.h"
 #include "moho/render/camera/CameraImpl.h"
 #include "moho/render/SkyDome.h"
@@ -3890,6 +3891,40 @@ namespace moho
         reader.ReadString(&environmentKey);
         reader.ReadString(&environmentName);
         AddEnvLookup(environmentKey, environmentName);
+      }
+    }
+    PrefilterEnvLookups();
+  }
+
+  // Engine addition (ren_EnvPrefilter, EnvPrefilter.h): every distinct cube of the lookup, pre-filtered once, and
+  // each entry pointed at the in-memory result (a resource of its own, so the cached file resource is untouched).
+  void CWldTerrainRes::PrefilterEnvLookups()
+  {
+    if (ren_EnvPrefilter == 0) {
+      return;
+    }
+    CD3DDevice* const device = D3D_GetDevice();
+    ID3DDeviceResources* const resources = device != nullptr ? device->GetResources() : nullptr;
+    if (resources == nullptr) {
+      return;
+    }
+    fa::map<fa::string, ID3DDeviceResources::TextureResourceHandle> built;
+    for (auto& entry : mEnvLookup) {
+      const fa::string path = entry.second.mEnvironmentName;
+      if (built.find(path) == built.end()) {
+        ID3DDeviceResources::TextureResourceHandle texture;
+        std::vector<std::uint8_t> dds;
+        if (ENV_PrefilterCube(path.c_str(), dds)) {
+          const fa::string location = path + "#prefiltered";
+          resources->GetTextureSheet(texture, location.c_str(), dds.data(), dds.size());
+        } else {
+          gpg::Logf("EnvPrefilter: %s kept as shipped (not a readable cube) (ren_EnvPrefilter)", path.c_str());
+        }
+        built[path] = texture;
+      }
+      const ID3DDeviceResources::TextureResourceHandle& texture = built[path];
+      if (texture) {
+        entry.second.mTexture = texture;
       }
     }
   }

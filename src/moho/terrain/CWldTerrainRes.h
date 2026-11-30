@@ -908,6 +908,8 @@ namespace moho
 
     // Pieces of Load (0x008A1700), each reading its part of the map stream in the binary's order.
     void LoadEnvironmentLookups(gpg::BinaryReader& reader, std::uint32_t version);
+    /** Engine addition (ren_EnvPrefilter): the lookup's cubes pre-filtered for mesh.fx's GGX reads (EnvPrefilter.h). */
+    void PrefilterEnvLookups();
     void LoadLightingAndFog(gpg::BinaryReader& reader);
     void LoadMapPalette(gpg::BinaryReader& reader, std::uint32_t version);
     void LoadStratumMasks(
