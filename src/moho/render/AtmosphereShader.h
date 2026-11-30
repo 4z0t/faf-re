@@ -255,17 +255,8 @@ void FroxelCS(uint3 id : SV_DispatchThreadID)
     const float phase = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1.0e-4), 1.5);
     const float lit = (Sun.w > 0.0) ? saturate((p.y - SunHeightAt(p.xz)) * 0.5 + 0.5) : 0.0;
     const float3 light = Ambient.rgb + SunColor.rgb * (phase * lit * Sun.w);
-    float3 glow = 0.0;
-    const int count = (int)Volume.w;
-    [loop]
-    for (int i = 0; i < count; ++i) {
-        const float4 at = Lights[i * 2];
-        const float3 d = p - at.xyz;
-        const float near = saturate(1.0 - length(d) / max(at.w, 0.01));
-        glow += Lights[i * 2 + 1].rgb * (near * near);
-    }
-    // {light scattered per unit, extinction per unit}: the glow scatters light with no extinction of its own.
-    AtmosphereTerms[CellIndex(id)] = float4(light * density + glow * layer * 4.0, density);
+    // {light scattered per unit, extinction per unit}; the dynamic lights' glow is added per sample (FroxelApplyCS).
+    AtmosphereTerms[CellIndex(id)] = float4(light * density, density);
 }
 
 [numthreads(8, 8, 1)]
@@ -338,13 +329,71 @@ void FroxelApplyCS(uint3 id : SV_DispatchThreadID)
                             lerp(VolumeColumn(int2(c0.x, c1.y), slice), VolumeColumn(c1, slice), f.x), f.y);
     const float opacity = 1.0 - sum.a;
     const float capped = min(opacity, Ambient.w);
-    // The cap scales the fog's light with its opacity; light with almost no opacity (the glow round lights) stays.
-    const float3 light = sum.rgb * ((opacity > Ambient.w) ? Ambient.w / opacity : 1.0);
-    // The composite blends {light / a, a}: a is at least the light's brightest channel, so light / a stays within
-    // 0..1 (a glow then covers that share of the colour under it, as a bright haze does).
-    const float a = min(max(capped, max(light.r, max(light.g, light.b))), 1.0);
-    AtmosphereTerms[index * 2] = float4(light, a);
-    AtmosphereTerms[index * 2 + 1] = float4(distance, 0.0, 0.0, 0.0);
+    const float3 light = sum.rgb * ((opacity > 1.0e-5) ? capped / opacity : 0.0);
+
+    // The dynamic lights' glow along the ray up to the scene, in a haze of at least 30 % of the fog's base density
+    // (the fog lies on the low ground; round an explosion on high ground the haze is its own dust and smoke). Each
+    // light is a sphere whose glow falls off as (1 - r / radius)^2; the ray's chord through it is sampled at four
+    // points. Added by the glow composite, not blended, so lit ground round an explosion still brightens.
+    float3 glow = 0.0;
+    const int count = (int)Volume.w;
+    [loop]
+    for (int i = 0; i < count; ++i) {
+        const float4 at = Lights[i * 2];
+        const float radius = max(at.w, 0.01);
+        const float3 toLight = at.xyz - Eye.xyz;
+        const float tc = dot(toLight, dir);
+        const float3 closest = Eye.xyz + dir * tc;
+        const float miss = length(at.xyz - closest);
+        if (miss < radius) {
+            const float chord = sqrt(radius * radius - miss * miss);
+            const float t0 = max(tc - chord, 0.0);
+            const float t1 = min(tc + chord, tEnd);
+            if (t1 > t0) {
+                const float stepLength = (t1 - t0) / 4.0;
+                float sum = 0.0;
+                [unroll]
+                for (int k = 0; k < 4; ++k) {
+                    const float3 q = Eye.xyz + dir * (t0 + (k + 0.5) * stepLength);
+                    const float near = saturate(1.0 - length(q - at.xyz) / radius);
+                    const float haze = max(Fog.x * exp(-max(q.y - Fog.y, 0.0) / Fog.z), Fog.x * 0.3);
+                    sum += near * near * haze * stepLength;
+                }
+                glow += Lights[i * 2 + 1].rgb * sum * 4.0;
+            }
+        }
+    }
+    AtmosphereTerms[index * 2] = float4(light, capped);
+    AtmosphereTerms[index * 2 + 1] = float4(distance, glow);
+}
+
+// ren_AtmosphereVolume: the glow of FroxelApplyCS's second terms, blurred as the composite blurs the fog and added.
+float4 AtmosphereGlowPS(float4 position : SV_Position) : SV_Target
+{
+    const int2 size = int2(BufferSize.xy);
+    const float2 at = (floor(position.xy) - ViewRect.xy) * 0.5;
+    const int2 nearest = clamp(int2(at), int2(0, 0), size - 1);
+    const float reference = AtmosphereInput[(nearest.y * size.x + nearest.x) * 2 + 1].x;
+    float3 total = 0.0;
+    float weight = 0.0;
+    [unroll]
+    for (int y = -1; y <= 2; ++y) {
+        [unroll]
+        for (int x = -1; x <= 2; ++x) {
+            const int2 cell = clamp(int2(floor(at)) + int2(x, y), int2(0, 0), size - 1);
+            const float4 term = AtmosphereInput[(cell.y * size.x + cell.x) * 2 + 1];
+            const float2 d = at - float2(cell);
+            const float near = saturate(1.0 - abs(term.x - reference) / (min(reference, 1.0e6) * 0.03 + 0.05));
+            const float w = exp(-0.5 * dot(d, d)) * near + 1.0e-4;
+            total += term.yzw * w;
+            weight += w;
+        }
+    }
+    const float3 glow = total / weight;
+    if (max(glow.r, max(glow.g, glow.b)) <= 1.0e-3) {
+        discard;
+    }
+    return float4(glow, 1.0);
 }
 
 float4 AtmosphereCompositeVS(uint vertexId : SV_VertexID) : SV_Position

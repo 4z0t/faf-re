@@ -56,6 +56,7 @@ namespace moho
     std::shared_ptr<gpg::gal::GpuProgram> mFroxels;
     std::shared_ptr<gpg::gal::GpuProgram> mFroxelSum;
     std::shared_ptr<gpg::gal::GpuProgram> mFroxelApply;
+    std::shared_ptr<gpg::gal::GpuProgram> mGlow; // the lights' glow, added after the composite
     std::shared_ptr<gpg::gal::GpuBuffer> mVolume;
     std::shared_ptr<gpg::gal::GpuBuffer> mVolumeSum;
     std::shared_ptr<gpg::gal::GpuBuffer> mTerms;

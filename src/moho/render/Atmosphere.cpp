@@ -195,6 +195,11 @@ namespace moho
         volume.name = "AtmosphereFroxelApply";
         volume.computeEntry = "FroxelApplyCS";
         mFroxelApply = device->CreateGpuProgram(volume);
+        gpg::gal::GpuProgramDesc glow = composite;
+        glow.name = "AtmosphereGlow";
+        glow.pixelEntry = "AtmosphereGlowPS";
+        glow.blend = gpg::gal::GpuBlend::Additive;
+        mGlow = device->CreateGpuProgram(glow);
         gpg::gal::GpuBufferDesc cells{};
         cells.name = "AtmosphereVolume";
         cells.stride = 4U * sizeof(float);
@@ -491,6 +496,11 @@ namespace moho
         color[2] = lit[index].color[2] * glow;
       }
       constants.volume[3] = static_cast<float>(lit.size());
+      static bool sLoggedLights = false; // the first lights to reach the fog, once per process
+      if (!sLoggedLights && !lit.empty()) {
+        sLoggedLights = true;
+        gpg::Logf("Atmosphere: %zu dynamic lights glow in the fog volume (ren_AtmosphereVolume)", lit.size());
+      }
 
       gpg::gal::GpuDispatch cells{};
       cells.program = mFroxels.get();
@@ -535,5 +545,9 @@ namespace moho
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;
     mDevice->DrawGpuProgram(draw);
+    if (useVolume && constants.volume[3] > 0.0f && mGlow != nullptr) {
+      draw.program = mGlow.get();
+      mDevice->DrawGpuProgram(draw);
+    }
   }
 } // namespace moho
