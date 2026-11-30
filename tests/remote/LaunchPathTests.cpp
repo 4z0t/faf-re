@@ -3,8 +3,11 @@
 // Both are checked by MakeServerConnectRequest; a game on a game server ignores the launcher's peer lobby and link
 // commands (IsPeerLinkCommand); a server-mode build says so in its peer announcement (EPeerFeature::ServerSession).
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <string>
+#include <thread>
 
 #include <gtest/gtest.h>
 
@@ -63,6 +66,44 @@ namespace
       EXPECT_EQ(request.address, faf::remote::net::IpAddress{}) << "nothing looked up yet";
       EXPECT_EQ(request.port, std::string(endpoint).ends_with(":1") ? 1 : 27050);
     }
+  }
+
+  // The launcher's stepped start looks a host name up on a thread of its own: each frame's poll returns at once while
+  // the lookup runs, and a name that doesn't exist fails the start with why; a later start may begin.
+  TEST(
+    LaunchPath,
+    SteppedStartLooksNamesUpOffTheGameThread
+  )
+  {
+    SServerConnectRequest request;
+    ASSERT_TRUE(MakeServerConnectRequest("no-such-host.invalid:27050", "token-of-seat-one", 1001, request));
+    std::string error;
+    ASSERT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
+    std::string again;
+    EXPECT_FALSE(faf::remote::BeginServerSession(request, again)) << "one start at a time";
+
+    const auto start = std::chrono::steady_clock::now();
+    double longestPollMs = 0.0;
+    auto result = faf::remote::EServerSessionStart::NotRequested;
+    while (result == faf::remote::EServerSessionStart::NotRequested &&
+           std::chrono::steady_clock::now() - start < std::chrono::seconds(20)) {
+      const auto before = std::chrono::steady_clock::now();
+      result = faf::remote::PollServerSession(nullptr, error);
+      longestPollMs = std::max(
+        longestPollMs, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count()
+      );
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    EXPECT_EQ(result, faf::remote::EServerSessionStart::Failed);
+    EXPECT_NE(error.find("Can't find the game server no-such-host.invalid:27050"), std::string::npos) << error;
+    EXPECT_LT(longestPollMs, 50.0) << "a poll waited on the lookup";
+    EXPECT_FALSE(faf::remote::ServerSessionStarted());
+
+    // Given up while looking up: the next start may begin at once.
+    ASSERT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
+    faf::remote::EndServerSession(0);
+    EXPECT_TRUE(faf::remote::BeginServerSession(request, error)) << error;
+    faf::remote::EndServerSession(0);
   }
 
   TEST(

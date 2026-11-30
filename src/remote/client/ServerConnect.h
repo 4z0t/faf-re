@@ -98,9 +98,10 @@ namespace faf::remote
 
   /**
    * Engine addition (in-game launcher): the same start in steps, so the game's frames go on while the server answers.
-   * `BeginServerSession` opens the channel (false and `error` when it can't); `PollServerSession`, called each frame,
-   * moves it: `NotRequested` while it waits for the server's answer (up to 15 s), then `Started` (the lobby UI is up)
-   * or `Failed` with `error`. No message box: the caller shows why.
+   * `BeginServerSession` starts it (false and `error` when one already runs); `PollServerSession`, called each frame,
+   * moves it: `NotRequested` while a host name is looked up on a thread of its own (up to 15 s) and while it waits
+   * for the server's answer (up to 15 s more), then `Started` (the lobby UI is up) or `Failed` with `error`. No message
+   * box: the caller shows why. `EndServerSession` gives up a start still looking up its name.
    */
   [[nodiscard]] bool BeginServerSession(const SServerConnectRequest& request, std::string& error);
   [[nodiscard]] EServerSessionStart PollServerSession(bool (*startLobbyUi)(), std::string& error);

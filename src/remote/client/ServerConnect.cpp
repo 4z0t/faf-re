@@ -5,6 +5,8 @@
 #include <atomic>
 #include <chrono>
 #include <exception>
+#include <expected>
+#include <optional>
 #include <cstdlib>
 #include <memory>
 #include <mutex>
@@ -403,26 +405,45 @@ namespace faf::remote
     // How long startup waits for the server's answer before telling the player.
     constexpr double kConnectSeconds = 15.0;
 
-    // Engine addition (in-game launcher): the stepped start's server and when its channel opened.
-    std::string sConnectEndpoint;
+    /**
+     * A host name's lookup on a thread of its own (the system's resolver blocks, for as long as DNS takes). The thread
+     * owns a share of this, so a start given up meanwhile only drops its own share.
+     */
+    struct SNameLookup
+    {
+      std::mutex lock;
+      bool done = false;
+      std::expected<net::SEndpoint, std::string> result = std::unexpected(std::string("not looked up yet"));
+    };
+
+    // Engine addition (in-game launcher): the stepped start's request, when it began, and its name lookup until done.
+    SServerConnectRequest sConnectRequest;
     std::chrono::steady_clock::time_point sConnectStart;
     bool sConnecting = false;
+    std::shared_ptr<SNameLookup> sLookup;
 
-    /** Opens the channel to `request`'s server; why not, or empty. */
-    std::string OpenSession(
-      const SServerConnectRequest& request
+    /** The endpoint `request` names, or why not; logs the address a host name stands for. */
+    std::expected<net::SEndpoint, std::string> FindServer(
+      const SServerConnectRequest& request,
+      const std::expected<net::SEndpoint, std::string>& server
     )
     {
-      // A host name is looked up here, once per join (the system's resolver, blocking: a LAN or cached answer is
-      // quick).
-      const auto server = net::ResolveEndpoint(request.endpoint);
       if (!server) {
-        return "Can't find the game server " + request.endpoint + ": " + server.error() + ".";
+        return std::unexpected("Can't find the game server " + request.endpoint + ": " + server.error() + ".");
       }
       if (server->Text() != request.endpoint) {
         gpg::Logf("server session: %s is %s", request.endpoint.c_str(), server->Text().c_str());
       }
-      sSession = std::make_unique<SServerSession>(request.uid, net::MakeToken(request.token), *server);
+      return *server;
+    }
+
+    /** Opens the channel to `request`'s server at `server`; why not, or empty. */
+    std::string OpenSession(
+      const SServerConnectRequest& request,
+      const net::SEndpoint& server
+    )
+    {
+      sSession = std::make_unique<SServerSession>(request.uid, net::MakeToken(request.token), server);
       // FAF_SERVER_LOCAL_ADDRESS (a test hook, unset for players): the client's socket on that one address (IPv4, or
       // IPv6 in brackets) instead of every address, for a test machine that drops what any-address sockets send.
       net::SEndpoint local;
@@ -632,6 +653,8 @@ namespace faf::remote
     const int flushMs
   )
   {
+    sConnecting = false; // a stepped start still looking up its server's name is given up
+    sLookup.reset();
     if (sSession == nullptr) {
       client::ClearServerLaunch();
       return;
@@ -665,8 +688,13 @@ namespace faf::remote
       return EServerSessionStart::Failed;
     };
 
-    // Plan WP12.1: the channel first (one handshake, the token), then the lobby over it.
-    if (std::string why = OpenSession(request); !why.empty()) {
+    // Plan WP12.1: the channel first (one handshake, the token), then the lobby over it. This start waits for the
+    // server's answer anyway, so a host name is looked up here, waiting too.
+    const auto server = FindServer(request, net::ResolveEndpoint(request.endpoint));
+    if (!server) {
+      return fail(server.error());
+    }
+    if (std::string why = OpenSession(request, *server); !why.empty()) {
       return fail(std::move(why));
     }
     const auto start = std::chrono::steady_clock::now();
@@ -688,20 +716,24 @@ namespace faf::remote
     std::string& error
   )
   {
-    if (sSession != nullptr) {
+    if (sSession != nullptr || sConnecting) {
       error = "a server session is already running";
       return false;
     }
     gpg::Logf("Server session requested: %s as player %d", request.endpoint.c_str(), request.uid);
-    if (std::string why = OpenSession(request); !why.empty()) {
-      gpg::Logf("Server session: %s", why.c_str());
-      error = std::move(why);
-      sSession.reset();
-      return false;
-    }
-    sConnectEndpoint = request.endpoint;
+    sConnectRequest = request;
     sConnectStart = std::chrono::steady_clock::now();
     sConnecting = true;
+    // The name is looked up on a thread of its own, so the game's frames go on meanwhile; PollServerSession opens the
+    // channel once it is done. An address (no name) is read at once.
+    auto lookup = std::make_shared<SNameLookup>();
+    sLookup = lookup;
+    std::thread([lookup, endpoint = request.endpoint] {
+      auto result = net::ResolveEndpoint(endpoint);
+      const std::lock_guard<std::mutex> lock(lookup->lock);
+      lookup->result = std::move(result);
+      lookup->done = true;
+    }).detach();
     return true;
   }
 
@@ -710,7 +742,7 @@ namespace faf::remote
     std::string& error
   )
   {
-    if (!sConnecting || sSession == nullptr) {
+    if (!sConnecting || (sSession == nullptr && sLookup == nullptr)) {
       sConnecting = false;
       error = "no server session is starting";
       return EServerSessionStart::Failed;
@@ -719,12 +751,40 @@ namespace faf::remote
       gpg::Logf("Server session: %s", text.c_str());
       error = std::move(text);
       sSession.reset();
+      sLookup.reset();
       sConnecting = false;
       return EServerSessionStart::Failed;
     };
+    const bool late =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - sConnectStart).count() > kConnectSeconds;
+    if (sLookup != nullptr) {
+      std::optional<std::expected<net::SEndpoint, std::string>> looked;
+      {
+        const std::lock_guard<std::mutex> lock(sLookup->lock);
+        if (sLookup->done) {
+          looked = sLookup->result;
+        }
+      }
+      if (!looked) {
+        if (late) {
+          return fail("Can't find the game server " + sConnectRequest.endpoint + ": the name lookup takes too long.");
+        }
+        return EServerSessionStart::NotRequested; // still looking up
+      }
+      sLookup.reset();
+      const auto server = FindServer(sConnectRequest, *looked);
+      if (!server) {
+        return fail(server.error());
+      }
+      if (std::string why = OpenSession(sConnectRequest, *server); !why.empty()) {
+        return fail(std::move(why));
+      }
+      sConnectStart = std::chrono::steady_clock::now(); // the server's answer gets its own time from here
+      return EServerSessionStart::NotRequested;
+    }
     if (sSession->link.State() == net::CClientLink::EState::Connecting) {
-      if (std::chrono::duration<double>(std::chrono::steady_clock::now() - sConnectStart).count() > kConnectSeconds) {
-        return fail("The game server at " + sConnectEndpoint + " doesn't answer.");
+      if (late) {
+        return fail("The game server at " + sConnectRequest.endpoint + " doesn't answer.");
       }
       sSession->link.Pump(NowUs());
       if (sSession->link.State() == net::CClientLink::EState::Connecting) {
@@ -732,7 +792,7 @@ namespace faf::remote
       }
     }
     sConnecting = false;
-    if (std::string why = FinishSessionStart(sConnectEndpoint, startLobbyUi); !why.empty()) {
+    if (std::string why = FinishSessionStart(sConnectRequest.endpoint, startLobbyUi); !why.empty()) {
       return fail(std::move(why));
     }
     return EServerSessionStart::Started;
