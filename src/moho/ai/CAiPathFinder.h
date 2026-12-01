@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -93,9 +94,22 @@ namespace moho
    * What it does:
    * Computes the octile-distance core term `max(|a|,|b|) + min(|a|,|b|) *
    * 0.41421354f` used by AI pathfinder heuristic lanes
-   * (`CAiPathFinder::GetHeuristicCost`).
+   * (`CAiPathFinder::GetHeuristicCost`). Inline: the path search's distance estimate calls it for every cell it
+   * opens, and the retail-math check (tools/difffuzz) calls it through this header.
    */
-  [[nodiscard]] float ComputeOctileDistanceCore(float a, float b) noexcept;
+  [[nodiscard]] inline float ComputeOctileDistanceCore(
+    const float a,
+    const float b
+  ) noexcept
+  {
+    float major = std::fabs(a);
+    float minor = std::fabs(b);
+    if (minor > major) {
+      std::swap(major, minor);
+    }
+
+    return major + minor * 0.41421354f;
+  }
 
   /**
    * Recovered request mode latch used by CAiPathFinder.
@@ -298,16 +312,43 @@ namespace moho
      */
     void ClearRectHistory();
 
+    /**
+     * Engine addition: the bodies of `IsInBounds`, `GetHeuristicCost`, `IsGoalCandidateCell` and
+     * `ShouldSearchRect`, defined inline in CAiPathFinderSearch.h. The path queue calls these directly on every edge
+     * instead of through the vtable; the overrides call them too, so both give the same answer.
+     */
+    [[nodiscard]] inline bool SearchInBounds(const SOCellPos& toCell) const;
+
+    /**
+     * `SearchInBounds`' inputs read once: whether every cell passes, else the playable rect and the margin as the
+     * test compares them. The path queue reads this once per expanded cell instead of once per edge.
+     */
+    struct SSearchBounds
+    {
+      bool admitsAll;
+      float margin;
+      float x0;
+      float z0;
+      float x1;
+      float z1;
+
+      [[nodiscard]] inline bool Admits(const SOCellPos& toCell) const;
+    };
+    [[nodiscard]] inline SSearchBounds SearchBounds() const;
+    [[nodiscard]] inline float SearchHeuristic(const SOCellPos& cellPos) const;
+    [[nodiscard]] inline bool SearchIsGoalCell(const SOCellPos& cellPos) const;
+    [[nodiscard]] inline bool SearchWantsRect(const gpg::Rect2i& rect) const;
+
   private:
     void PushRectHistory(const gpg::Rect2i& rect);
     void UpdatePlayableRectGate();
-    [[nodiscard]] bool RectHistoryIntersects(const gpg::Rect2i& rect) const;
-    [[nodiscard]] static bool IsStrictRect(const gpg::Rect2i& rect);
-    [[nodiscard]] static bool CellInRectInclusiveExclusive(const SOCellPos& cellPos, const gpg::Rect2i& rect);
-    [[nodiscard]] static bool RectsOverlapStrict(const gpg::Rect2i& lhs, const gpg::Rect2i& rhs);
-    [[nodiscard]] static bool RectInsideRect(const gpg::Rect2i& inner, const gpg::Rect2i& outer);
-    [[nodiscard]] static gpg::Rect2i GoalOuterRect(const SAiNavigatorGoal& goal);
-    [[nodiscard]] static gpg::Rect2i GoalInnerRect(const SAiNavigatorGoal& goal);
+    [[nodiscard]] inline bool RectHistoryIntersects(const gpg::Rect2i& rect) const;
+    [[nodiscard]] inline static bool IsStrictRect(const gpg::Rect2i& rect);
+    [[nodiscard]] inline static bool CellInRectInclusiveExclusive(const SOCellPos& cellPos, const gpg::Rect2i& rect);
+    [[nodiscard]] inline static bool RectsOverlapStrict(const gpg::Rect2i& lhs, const gpg::Rect2i& rhs);
+    [[nodiscard]] inline static bool RectInsideRect(const gpg::Rect2i& inner, const gpg::Rect2i& outer);
+    [[nodiscard]] inline static gpg::Rect2i GoalOuterRect(const SAiNavigatorGoal& goal);
+    [[nodiscard]] inline static gpg::Rect2i GoalInnerRect(const SAiNavigatorGoal& goal);
     [[nodiscard]] static HPathCell LastPathCell(const SNavPath& path);
 
   public:

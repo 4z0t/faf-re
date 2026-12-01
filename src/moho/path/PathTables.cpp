@@ -2,6 +2,7 @@
 #include "gpg/core/utils/Logging.h"
 
 #include <array>
+#include <bit>
 #include <cassert>
 #include <climits>
 #include <limits>
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <optional>
 #include <typeinfo>
 #include <utility>
 #include <vector>
@@ -26,6 +28,7 @@
 #include "gpg/core/containers/FastVector.h"
 #include "gpg/core/containers/FlatGenerationMap.h"
 #include "moho/ai/CAiPathFinder.h"
+#include "moho/ai/CAiPathFinderSearch.h"
 #include "moho/console/CConCommand.h"
 #include "moho/ai/IAiNavigator.h"
 #include "moho/path/IPathTraveler.h"
@@ -95,34 +98,78 @@ namespace
 
     gpg::core::FlatGenerationMap<bool> answers{kCapacityLog2};
     int mPassDepth = 0; // > 0 while a WorkOnce pass runs
+
+    /**
+     * Engine addition: the pass's traveler when it is a unit's `CAiPathFinder`, else null. The search then calls its
+     * edge tests directly (CAiPathFinderSearch.h) instead of through the vtable: the same functions, so the same
+     * answers. The traveler can't change within a pass, as above.
+     */
+    const moho::CAiPathFinder* mFinder = nullptr;
   };
 
   // Path queues run on the sim thread; thread_local keeps any other caller apart.
   thread_local TraverseCache tTraverseCache;
 
-  /** Brackets one WorkOnce pass for the traverse cache. */
+  /** Brackets one WorkOnce pass for the traverse cache and the direct path-finder calls. */
   class TraversePassScope
   {
   public:
-    TraversePassScope() noexcept
+    explicit TraversePassScope(
+      const moho::IPathTraveler* const traveler
+    ) noexcept
+      : mOuterFinder(tTraverseCache.mFinder)
     {
       tTraverseCache.answers.Clear();
       ++tTraverseCache.mPassDepth;
+      tTraverseCache.mFinder = gpg::gAStarFastSearch ? dynamic_cast<const moho::CAiPathFinder*>(traveler) : nullptr;
     }
 
     ~TraversePassScope()
     {
+      tTraverseCache.mFinder = mOuterFinder;
       --tTraverseCache.mPassDepth;
       tTraverseCache.answers.Clear();
     }
 
     TraversePassScope(const TraversePassScope&) = delete;
     TraversePassScope& operator=(const TraversePassScope&) = delete;
+
+  private:
+    const moho::CAiPathFinder* mOuterFinder;
   };
+
+  /**
+   * The cell `(x, z)` with each coordinate cut to 16 bits, as `SOCellPos{int16(x), int16(z)}` gives it, but built from
+   * one 32-bit word (`PackCellKey`'s packing: x low, z high). The search hands each candidate cell on by reference, so
+   * it lives in memory; written as two 16-bit halves and then read whole, the read waits for both writes.
+   */
+  [[nodiscard]] moho::SOCellPos MakeCell(
+    const int x,
+    const int z
+  ) noexcept
+  {
+    static_assert(std::endian::native == std::endian::little, "x is the low half of the packed cell");
+    const std::uint32_t packed = static_cast<std::uint32_t>(static_cast<std::uint16_t>(x)) |
+      (static_cast<std::uint32_t>(static_cast<std::uint16_t>(z)) << 16);
+    return std::bit_cast<moho::SOCellPos>(packed);
+  }
+
+  /** The running pass's `CAiPathFinder`, or null outside a pass or for any other traveler. */
+  [[nodiscard]] const moho::CAiPathFinder* PassFinder() noexcept
+  {
+    return tTraverseCache.mFinder;
+  }
 } // namespace
 
 namespace moho
 {
+  TConVar<bool> gTConVar_sim_PathFastSearch(
+    "sim_PathFastSearch",
+    "Unit pathfinding calls the unit's edge tests directly and moves open-list entries once instead of swapping them "
+    "(same paths). 0 runs the search the original way.",
+    &gpg::gAStarFastSearch
+  );
+
   bool sim_PathTraverseCache = true;
   TConVar<bool> gTConVar_sim_PathTraverseCache(
     "sim_PathTraverseCache",
@@ -288,6 +335,9 @@ namespace moho
     const SOCellPos& cell
   ) const
   {
+    if (const CAiPathFinder* const finder = PassFinder()) {
+      return finder->SearchHeuristic(cell);
+    }
     const IPathTraveler* const traveler = CurrentTraveler();
     if (traveler == nullptr) {
       return 0.0f;
@@ -360,6 +410,9 @@ namespace moho
       return true;
     }
 
+    const CAiPathFinder* const finder = PassFinder();
+    const CAiPathFinder::SSearchBounds bounds =
+      finder != nullptr ? finder->SearchBounds() : CAiPathFinder::SSearchBounds{};
     std::uint32_t acceptedMask = 0u;
     for (std::size_t step = 0; step < 8; ++step) {
       if ((acceptedMask & kStepGate[step]) != kStepGate[step]) {
@@ -369,24 +422,23 @@ namespace moho
       const int candidateX = static_cast<std::uint16_t>(cell.x) + kStepOffsetX[step];
       const int candidateZ = static_cast<std::uint16_t>(cell.z) + kStepOffsetZ[step];
 
-      if (!traveler->ShouldSearchRect(mClusterMap->ClusterRect(candidateX, candidateZ, 1u))) {
+      const gpg::Rect2i candidateRect = mClusterMap->ClusterRect(candidateX, candidateZ, 1u);
+      if (!(finder != nullptr ? finder->SearchWantsRect(candidateRect) : traveler->ShouldSearchRect(candidateRect))) {
         continue;
       }
 
-      SOCellPos candidate{};
-      candidate.x = static_cast<std::int16_t>(candidateX);
-      candidate.z = static_cast<std::int16_t>(candidateZ);
+      const SOCellPos candidate = MakeCell(candidateX, candidateZ);
 
       if (!CanTraverseCellCached(*traveler, candidate)) {
         continue;
       }
 
       float cost = kStepCost[step];
-      if (!traveler->IsInBounds(cell, candidate, &cost)) {
+      if (!(finder != nullptr ? bounds.Admits(candidate) : traveler->IsInBounds(cell, candidate, &cost))) {
         continue;
       }
 
-      outNeighbours.push_back(neighbour_type{candidate, cost});
+      outNeighbours.emplace_back(candidate, cost);
       acceptedMask |= 1u << step;
     }
     return true;
@@ -417,6 +469,9 @@ namespace moho
       return true;
     }
 
+    const CAiPathFinder* const finder = PassFinder();
+    const CAiPathFinder::SSearchBounds bounds =
+      finder != nullptr ? finder->SearchBounds() : CAiPathFinder::SSearchBounds{};
     gpg::HaStar::ClusterMap& clusterMap = *mClusterMap;
     const std::uint32_t topLevel = clusterMap.mNumLevels;
     const int originShift = gpg::HaStar::sClusterSizeLog2[level];
@@ -437,10 +492,15 @@ namespace moho
 
         const gpg::HaStar::Subcluster& subcluster = clusterMap.mLevels[level];
 
-        // Hold the payload across the walk by taking a counted handle:
-        // WorkOnCluster on a neighbouring cluster can otherwise evict it.
-        const gpg::HaStar::Cluster clusterHandle = subcluster.mArray[clusterX + clusterZ * subcluster.mWidth];
-        gpg::HaStar::Cluster::Data* const data = clusterHandle.mData;
+        // The binary holds the payload across the walk with a counted handle, as WorkOnCluster on a neighbouring
+        // cluster can evict it. That call only comes on the next turn of this loop, and nothing in the walk below
+        // builds, fetches or releases a cluster, so the slot's own reference keeps it alive until then; the handle's
+        // add and release leave the count as it was before every WorkOnCluster either way. `sim_PathFastSearch 0`
+        // takes the handle as the binary does.
+        const gpg::HaStar::Cluster& slot = subcluster.mArray[clusterX + clusterZ * subcluster.mWidth];
+        const std::optional<gpg::HaStar::Cluster> heldHandle =
+          gpg::gAStarFastSearch ? std::nullopt : std::optional<gpg::HaStar::Cluster>(slot);
+        gpg::HaStar::Cluster::Data* const data = heldHandle.has_value() ? heldHandle->mData : slot.mData;
 
         const std::uint32_t nodeCount = (data != nullptr) ? data->mNodeCount : 0u;
         const gpg::HaStar::Cluster::Node* const nodes = (data != nullptr) ? data->mNodes : nullptr;
@@ -469,17 +529,28 @@ namespace moho
               continue;
             }
 
-            SOCellPos candidate{};
-            candidate.x = static_cast<std::int16_t>(originX + nodes[toIndex].x);
-            candidate.z = static_cast<std::int16_t>(originZ + nodes[toIndex].z);
+            const SOCellPos candidate = MakeCell(originX + nodes[toIndex].x, originZ + nodes[toIndex].z);
 
             // At the coarsest level there is no parent cluster left to consult.
             if (static_cast<std::uint32_t>(level) != topLevel) {
               const gpg::Rect2i parentRect =
                 clusterMap.ClusterRect(candidate.x, candidate.z, static_cast<std::uint8_t>(level + 1));
-              if (!traveler->ShouldSearchRect(parentRect)) {
+              if (!(finder != nullptr ? finder->SearchWantsRect(parentRect) : traveler->ShouldSearchRect(parentRect))) {
                 continue;
               }
+            }
+
+            if (finder != nullptr) {
+              // A path finder's bounds test reads neither the cost nor the source cell, so it can go first and the
+              // cost is only worked out for an edge that is kept.
+              if (!bounds.Admits(candidate)) {
+                continue;
+              }
+              const float cost = gpg::HaStar::Cluster::DequantizeEdgeCost(
+                edges[edgeIndex], gpg::HaStar::Cluster::NodeOctileDistance(*data, fromIndex, toIndex)
+              );
+              outNeighbours.emplace_back(candidate, cost);
+              continue;
             }
 
             float cost = gpg::HaStar::Cluster::DequantizeEdgeCost(
@@ -490,7 +561,7 @@ namespace moho
               continue;
             }
 
-            outNeighbours.push_back(neighbour_type{candidate, cost});
+            outNeighbours.emplace_back(candidate, cost);
           }
         }
       }
@@ -541,13 +612,15 @@ namespace moho
       return true;
     }
 
+    const CAiPathFinder* const finder = PassFinder();
+    const auto wantsRect = [finder, traveler](const gpg::Rect2i& rect) {
+      return finder != nullptr ? finder->SearchWantsRect(rect) : traveler->ShouldSearchRect(rect);
+    };
     gpg::HaStar::ClusterMap& clusterMap = *mClusterMap;
     const int cellX = static_cast<std::uint16_t>(cell.x);
     const int cellZ = static_cast<std::uint16_t>(cell.z);
 
-    int level = traveler->ShouldSearchRect(clusterMap.ClusterRect(cellX, cellZ, 0u))
-      ? 0
-      : static_cast<int>(clusterMap.mNumLevels);
+    int level = wantsRect(clusterMap.ClusterRect(cellX, cellZ, 0u)) ? 0 : static_cast<int>(clusterMap.mNumLevels);
 
     for (; level >= 0; --level) {
       const int clusterMask = gpg::HaStar::sClusterSize[level] - 1;
@@ -559,9 +632,7 @@ namespace moho
         return false;
       }
 
-      if (
-        level > 0 && !traveler->ShouldSearchRect(clusterMap.ClusterRect(cellX, cellZ, static_cast<std::uint8_t>(level)))
-      ) {
+      if (level > 0 && !wantsRect(clusterMap.ClusterRect(cellX, cellZ, static_cast<std::uint8_t>(level)))) {
         return true;
       }
     }
@@ -593,8 +664,11 @@ namespace moho
       return Step::BudgetExhausted;
     }
 
+    const CAiPathFinder* const finder = PassFinder();
     IPathTraveler* const traveler = CurrentTraveler();
-    if (traveler != nullptr && traveler->IsGoalCandidateCell(cell)) {
+    if (
+      finder != nullptr ? finder->SearchIsGoalCell(cell) : (traveler != nullptr && traveler->IsGoalCandidateCell(cell))
+    ) {
       mClosestCell = cell;
       return Step::GoalReached;
     }
@@ -1739,7 +1813,7 @@ namespace moho
       impl.mBase.mBudget = budget;
       ImplBase::Step step;
       {
-        const TraversePassScope traversePass;
+        const TraversePassScope traversePass(impl.mBase.CurrentTraveler());
         step = impl.mBase.WorkOnce(impl.mBase);
       }
       budget = impl.mBase.mBudget;
@@ -1782,7 +1856,7 @@ namespace moho
     scratch.mBudget = budget;
     ImplBase::Step step;
     {
-      const TraversePassScope traversePass;
+      const TraversePassScope traversePass(scratch.CurrentTraveler());
       step = scratch.WorkOnce(scratch);
     }
     budget = scratch.mBudget;

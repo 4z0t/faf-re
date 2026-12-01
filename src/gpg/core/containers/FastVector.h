@@ -8,6 +8,7 @@
 #include <memory>
 #include <new>
 #include <type_traits>
+#include <utility>
 
 namespace gpg::core
 {
@@ -2119,6 +2120,25 @@ namespace gpg::core
       if (this->end_ != nullptr) {
         ::new (static_cast<void*>(this->end_)) T(value);
       }
+      ++this->end_;
+    }
+
+    /**
+     * Engine addition: `push_back(T{args...})` without the temporary while there is room. The element is built
+     * straight in its slot; the full case goes through `push_back` as before. A small aggregate built on the stack in
+     * pieces and then copied whole is read back before its pieces reach memory, which stalls the copy on every
+     * call (the path search's neighbour lists, 8-byte `{cell, cost}`).
+     */
+    template <class... Args>
+    void emplace_back(
+      Args&&... args
+    )
+    {
+      if (this->end_ == this->capacity_ || this->end_ == nullptr) {
+        push_back(T{std::forward<Args>(args)...});
+        return;
+      }
+      ::new (static_cast<void*>(this->end_)) T{std::forward<Args>(args)...};
       ++this->end_;
     }
 
