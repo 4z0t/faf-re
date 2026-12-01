@@ -300,7 +300,9 @@ local function StatBlock(parent, caption)
     return block
 end
 
---- Tags that sit in a row, each after the last; :SetTags({ {text, color}, ... }) shows the first few.
+--- Tags that sit in a row, each after the last, inside the row's Left and Right; :SetTags({ {text, color}, ... }).
+--- A tag that doesn't fit first steps its text down (10 to 8 points); if it still doesn't, it and the ones after it
+--- are left out, and a "+N" tag at the end says how many.
 local function TagRow(parent, count)
     local row = Group(parent)
     row:DisableHitTest()
@@ -317,14 +319,36 @@ local function TagRow(parent, count)
         end
         row.tags[i] = tag
     end
+    row.more = Theme.Tag(row, '', C.muted)
+    LayoutHelpers.AtTopIn(row.more, row, 0)
+    row.more.Left:Set(row.Left)
     row.SetTags = function(self, tags)
+        local total = table.getn(tags)
+        local gap = Scale(6)
+        local right = self.Right()
+        local x = self.Left()
+        local shown = 0
         for i, tag in self.tags do
             local want = tags[i]
-            -- Past the row's right edge a tag is left out rather than cut.
-            Theme.SetVisible(tag, want ~= nil)
-            if want then
-                tag:SetTag(want[1], want[2])
+            local fits = false
+            if want and shown == i - 1 then
+                -- Room for this tag; when more come after it, also for the "+N" tag that would name them.
+                local reserve = i < total and (Scale(36) + gap) or 0
+                tag:SetTag(want[1], want[2], right - x - reserve)
+                fits = x + tag.Width() + reserve <= right or (i == total and x + tag.Width() <= right)
             end
+            Theme.SetVisible(tag, fits)
+            if fits then
+                shown = i
+                x = x + tag.Width() + gap
+            end
+        end
+        local left = total - shown
+        Theme.SetVisible(self.more, left > 0)
+        if left > 0 then
+            self.more:SetTag('+' .. left, C.muted)
+            local after = self.tags[shown]
+            self.more.Left:Set(after and function() return after.Right() + gap end or self.Left)
         end
     end
     return row
