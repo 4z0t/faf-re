@@ -4103,7 +4103,22 @@ local function BuildStatusBar(launcher, body)
     line.Height:Set(1)
     line.Width:Set(function() return line.Right() - line.Left() end)
     line:DisableHitTest()
-    local left = Theme.Text(bar, 'faf-re in-game launcher', 11, C.subtle)
+    -- "Reconstructed engine by Draiget & Contributors | <engine version> - fa/<FAF game version>" (the FAF part only
+    -- when FAF's files say their version)
+    local function FooterText()
+        local okInfo, info = pcall(function() return GetEngineInfo() end)
+        local engine = okInfo and type(info) == 'table' and info.Version or nil
+        local okFaf, fafVersion = pcall(function() return import('/lua/version.lua').GetVersion() end)
+        local text = 'Reconstructed engine by Draiget & Contributors'
+        if engine and engine ~= '' then
+            text = text .. ' | ' .. engine
+        end
+        if okFaf and fafVersion and tostring(fafVersion) ~= '' then
+            text = text .. ' - fa/' .. tostring(fafVersion)
+        end
+        return text
+    end
+    local left = Theme.Text(bar, FooterText(), 11, C.subtle)
     LayoutHelpers.AtLeftIn(left, bar, 16)
     LayoutHelpers.AtVerticalCenterIn(left, bar)
     local function Indicator(after)
@@ -4168,8 +4183,7 @@ local function BuildStatusBar(launcher, body)
     end
     status.Update = function(self)
         local s = Online() and launcher.lastStatus or nil
-        local mod = s and s.loadedMod ~= '' and ModName(s.loadedMod) or nil
-        Theme.SetText(left, 'faf-re in-game launcher' .. (mod and ('  -  game files: ' .. mod) or ''))
+        Theme.SetText(left, FooterText()) -- (the FAF version follows the game files FAF loaded)
         if not s then
             Theme.SetText(faf.text, Online() and 'FAF' or 'FAF: not in this build')
             faf.dot:SetDotColor(C.subtle)
