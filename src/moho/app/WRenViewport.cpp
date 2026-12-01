@@ -2095,7 +2095,10 @@ void moho::WRenViewport::RenderWorldView(
     moho::CameraImpl* const rangeCamera = worldView->mView->GetCamera();
     if (rangeCamera != nullptr && moho::ren_Ranges && moho::ren_Ui) {
       const gpg::gal::RenderProfileScope profileRanges("Ranges");
+      // Engine addition (ren_Hdr): the rings keep the 8-bit picture's colours (HdrRenderer).
+      moho::HdrRenderer::Get().BeginInterface();
       mRangeRenderer.Render(rangeSession, rangeCamera, static_cast<unsigned int>(head), moho::REN_GetSimDeltaSeconds());
+      moho::HdrRenderer::Get().EndInterface();
     }
   }
 
@@ -2245,6 +2248,8 @@ void moho::WRenViewport::RenderWorldView(
   // The session the binary tests is the plain `sWldSession` global, cached
   // into a stack local ahead of the loop (`v79 = Moho::sWldSession`).
   moho::CWldSession* const renderSession = moho::WLD_GetActiveSession();
+  // Engine addition (ren_Hdr): the interface drawn here keeps the 8-bit picture's colours (HdrRenderer).
+  moho::HdrRenderer::Get().BeginInterface();
   if (moho::ren_PlayableBoundary && renderSession != nullptr && worldView->mView != nullptr) {
     moho::RenderPlayableBoundary(static_cast<unsigned int>(head), mBoundaryRenderer, *renderSession, *mCam);
   }
@@ -2255,6 +2260,7 @@ void moho::WRenViewport::RenderWorldView(
       renderSession, mCam, mPrimBatcher.get(), moho::REN_GetSimDeltaSeconds(), moho::REN_GetWeightedFrameSeconds()
     );
   }
+  moho::HdrRenderer::Get().EndInterface();
 
   {
     const gpg::gal::RenderProfileScope profileMeshes("Meshes");
