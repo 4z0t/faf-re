@@ -132,9 +132,21 @@ function Start()
         FafreMenuBattle = true,
     }
     local GetDefaultPlayerOptions = import('/lua/ui/lobby/lobbycomm.lua').GetDefaultPlayerOptions
+    -- AI names as FAF's lobby gives them at launch, "<name> (AI: <kind>)" (lobby.lua's AssignAINames): UI mods read
+    -- the part in brackets, and Supreme Score Board 2's score board stops the game interface on a name without it
+    -- (issue #517).
+    local aiNames = import('/lua/ui/lobby/ainames.lua').ainames
+    local factions = import('/lua/factions.lua').Factions
+    local namesUsed = {}
     local teamInfo = {}
     for index, entry in kArmies do
         local ai = GetDefaultPlayerOptions('AI: ' .. entry.ai)
+        local key = factions[entry.faction] and factions[entry.faction].Key
+        local names = key and aiNames[key]
+        if names and names[1] then
+            namesUsed[key] = (namesUsed[key] or 0) + 1
+            ai.PlayerName = names[math.mod(namesUsed[key] - 1, table.getn(names)) + 1] .. ' (' .. ai.PlayerName .. ')'
+        end
         ai.Human = false
         ai.AIPersonality = entry.ai
         ai.ArmyName = entry.army
