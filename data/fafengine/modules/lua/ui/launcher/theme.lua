@@ -865,6 +865,7 @@ function Choice(parent, label, width, onPick)
     choice.selected = false
     choice.enabled = true
     choice.onPick = onPick -- what a click runs (the launcher's test walk picks with it)
+    choice.text = text -- its label (SetText to change it)
     choice.Paint = function(self, over)
         if self.selected then
             self:SetColors(Colors.selected, Colors.accent)
