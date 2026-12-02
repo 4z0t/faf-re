@@ -491,6 +491,8 @@ target_compile_options(faf_editor_field_tests PRIVATE /EHsc -Wno-unused-function
 target_link_libraries(faf_editor_field_tests PRIVATE gtest_main)
 set_target_properties(faf_editor_field_tests PROPERTIES FOLDER "Tests/Editor")
 add_test(NAME editor_field COMMAND faf_editor_field_tests)
+include(FafPrecompiledHeaders)
+faf_precompile(faf_editor_field_tests STD)
 
 # The map editor height brush, symmetry check, height files and undo (src/editor/tools, src/editor/undo): exact symmetry,
 # byte-exact undo, height images read back as written.
@@ -593,6 +595,7 @@ target_link_libraries(faf_editor_brush_tests PRIVATE gtest_main faf_online ole32
 set_target_properties(faf_editor_brush_tests PROPERTIES FOLDER "Tests/Editor")
 add_test(NAME editor_height_brush COMMAND faf_editor_brush_tests)
 set_tests_properties(editor_height_brush PROPERTIES LABELS "Editor")
+faf_precompile(faf_editor_brush_tests STD)
 
 # The material editor's DDS files, read back by the engine's own decoder (so it links the engine).
 add_executable(faf_editor_bake_tests EXCLUDE_FROM_ALL editor/TextureBakeTests.cpp editor/SoundMuteTests.cpp ${CMAKE_SOURCE_DIR}/src/editor/graph/EdTextureBake.cpp
@@ -603,6 +606,7 @@ target_link_libraries(faf_editor_bake_tests PRIVATE faf_engine gtest_main)
 set_target_properties(faf_editor_bake_tests PROPERTIES FOLDER "Tests/Editor")
 add_test(NAME editor_texture_bake COMMAND faf_editor_bake_tests)
 set_tests_properties(editor_texture_bake PROPERTIES LABELS "Editor")
+faf_precompile(faf_editor_bake_tests)
 
 # Engine addition: the cue AudioEngine::Play hands out, which outlives a rebuild of the XACT engine
 # on a new sound output (src/moho/audio/RecoverableCue.h). Fake XACT cues and banks; no audio device.

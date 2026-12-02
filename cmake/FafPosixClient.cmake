@@ -309,6 +309,7 @@ target_link_libraries(faf_client_objs PUBLIC faf_sim_settings Wm3Headers zlib123
 target_include_directories(faf_client_objs PRIVATE
   "${FAF_DEPENDENCIES_DIR}/vulkan/include"
   "${FAF_DEPENDENCIES_DIR}/DirectX-Headers/include/directx")
+faf_precompile(faf_client_objs)
 
 # What the Vulkan backend checks against a device's limits (VulkanLimits.h), as Windows runs it
 # (tests/vulkan): header-only, on the Vulkan headers alone.
@@ -338,6 +339,7 @@ target_sources(faf_client PRIVATE "${PROJECT_SOURCE_DIR}/src/headless/GameEntry.
 # headless links faf_sim alone.
 target_link_libraries(faf_client PRIVATE faf_sim faf_client_objs faf_client_dxc faf_client_imaging faf_directxtex_linux)
 target_link_options(faf_client PRIVATE ${FAF_LINK_ALL_ERRORS})
+faf_precompile(faf_client)
 # The engine's own Lua hooks and effects, which the engine mounts from the `fafengine` folder next to
 # the executable at /fafengine, replaced on every build as the Windows build does (src/CMakeLists.txt).
 add_custom_command(TARGET faf_client POST_BUILD

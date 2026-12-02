@@ -36,3 +36,5 @@ add_custom_command(TARGET faf_gal_tests POST_BUILD
   VERBATIM)
 add_test(NAME gal COMMAND faf_gal_tests)
 set_tests_properties(gal PROPERTIES LABELS "Gal")
+include(FafPrecompiledHeaders)
+faf_precompile(faf_gal_tests)

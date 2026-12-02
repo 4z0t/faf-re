@@ -447,6 +447,9 @@ add_custom_command(TARGET headless POST_BUILD
   COMMENT "Checking headless's imports: no UI, graphics or audio"
   VERBATIM)
 
+faf_precompile(faf_main)
+faf_precompile(headless)
+
 # The registration dump (tests/registry) of faf_sim: its Sim and Core sets must equal
 # faf_main's (tests/registry/RegistrationDump.cpp), and its sections the Linux faf_sim's.
 add_executable(faf_registration_dump_sim EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/registry/RegistrationDump.cpp")

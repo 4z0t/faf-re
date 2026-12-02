@@ -1,11 +1,20 @@
-# Precompiled header for the engine's sources: about 2.5 times faster builds on
-# Windows and 3.4 times on Linux. On by default (ENGINE); OFF builds without it.
+# Precompiled header for the engine's sources and related targets: about 2.5 times faster
+# builds on Windows and 3.4 times on Linux. On by default (ENGINE); OFF builds without it.
 #
 # FAF_PCH=STD      the standard headers most sources include
-# FAF_PCH=ENGINE   those plus the reflection and container headers
+# FAF_PCH=ENGINE   those plus the reflection, container (or ImGui for faf_editor) headers
+#
+# Usage:
+#   faf_precompile(<target> [STD | EDITOR])
+#
+# Default (no mode) uses FAF_PCH (STD or ENGINE).
+# - STD:    standard library headers only, for non-engine targets (faf_online, standalone tests).
+# - EDITOR: C++23 standard headers plus (with FAF_PCH=ENGINE) imgui.h, without pulling Windows.h.
 #
 # Call faf_precompile after the per-source settings: a source with its own
 # defines or options can't share the header, and neither can third-party code.
+
+include_guard(GLOBAL)
 
 set(FAF_PCH "ENGINE" CACHE STRING "Precompiled header for the engine's sources: OFF, STD or ENGINE")
 set_property(CACHE FAF_PCH PROPERTY STRINGS OFF STD ENGINE)
@@ -15,16 +24,34 @@ function(faf_precompile target)
   if(FAF_PCH STREQUAL "OFF" OR FAF_SYNTAX_ONLY)
     return()
   endif()
+
+  set(_mode "DEFAULT")
+  if(ARGN)
+    list(GET ARGN 0 _mode)
+  endif()
+
   set(_headers
     <algorithm> <cmath> <cstddef> <cstdint> <cstdio> <cstdlib> <cstring>
     <limits> <new> <stdexcept> <string> <typeinfo> <vector>)
-  if(FAF_PCH STREQUAL "ENGINE")
+
+  if(_mode STREQUAL "STD" OR _mode STREQUAL "EDITOR")
     list(APPEND _headers
-      "${PROJECT_SOURCE_DIR}/src/gpg/core/reflection/Reflection.h"
-      "${PROJECT_SOURCE_DIR}/src/gpg/core/containers/String.h"
-      "${PROJECT_SOURCE_DIR}/src/gpg/core/utils/Global.h"
-      "${PROJECT_SOURCE_DIR}/src/gpg/core/utils/Logging.h")
+      <array> <cctype> <chrono> <expected> <filesystem> <functional>
+      <map> <memory> <optional> <set> <string_view> <utility>)
   endif()
+
+  if(FAF_PCH STREQUAL "ENGINE")
+    if(_mode STREQUAL "EDITOR")
+      list(APPEND _headers <imgui.h>)
+    elseif(NOT _mode STREQUAL "STD")
+      list(APPEND _headers
+        "${PROJECT_SOURCE_DIR}/src/gpg/core/reflection/Reflection.h"
+        "${PROJECT_SOURCE_DIR}/src/gpg/core/containers/String.h"
+        "${PROJECT_SOURCE_DIR}/src/gpg/core/utils/Global.h"
+        "${PROJECT_SOURCE_DIR}/src/gpg/core/utils/Logging.h")
+    endif()
+  endif()
+
   foreach(_header IN LISTS _headers)
     target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${_header}>")
   endforeach()
@@ -35,7 +62,7 @@ function(faf_precompile target)
     get_filename_component(_full "${_src}" ABSOLUTE BASE_DIR "${_source_dir}")
     get_source_file_property(_defs "${_src}" COMPILE_DEFINITIONS)
     get_source_file_property(_opts "${_src}" COMPILE_OPTIONS)
-    if(_defs OR _opts OR NOT _full MATCHES "^${PROJECT_SOURCE_DIR}/src/")
+    if(_defs OR _opts OR NOT _full MATCHES "^${PROJECT_SOURCE_DIR}/(src|tests)/")
       set_property(SOURCE "${_src}" PROPERTY SKIP_PRECOMPILE_HEADERS ON)
     endif()
   endforeach()

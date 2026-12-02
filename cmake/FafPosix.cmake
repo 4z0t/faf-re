@@ -383,6 +383,7 @@ target_link_libraries(headless PRIVATE faf_netchannel faf_monocypher)
 target_link_libraries(headless PRIVATE faf_sim)
 target_compile_definitions(headless PRIVATE FAF_SERVER_MODE=1)
 target_link_options(headless PRIVATE ${FAF_LINK_ALL_ERRORS})
+faf_precompile(headless)
 
 # --- server (plan WP1.1) --------------------------------------------------------------------
 # The dedicated server, Linux only (plan D2): the sim, and what `headless` shares for loading a game.
@@ -411,6 +412,7 @@ add_executable(server
 target_link_libraries(server PRIVATE faf_sim faf_netchannel faf_monocypher)
 target_compile_definitions(server PRIVATE FAF_SERVER_MODE=1)
 target_link_options(server PRIVATE ${FAF_LINK_ALL_ERRORS})
+faf_precompile(server)
 
 add_executable(faf_server_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/server/SpeedWatchTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/server/NftablesTests.cpp")
@@ -628,6 +630,7 @@ file(GLOB _faf_core_test_sources "${PROJECT_SOURCE_DIR}/tests/core/*.cpp")
 add_executable(faf_core_tests EXCLUDE_FROM_ALL ${_faf_core_test_sources})
 target_link_libraries(faf_core_tests PRIVATE faf_sim gtest_main)
 target_link_options(faf_core_tests PRIVATE ${FAF_LINK_ALL_ERRORS})
+faf_precompile(faf_core_tests)
 add_test(NAME core COMMAND faf_core_tests)
 
 add_executable(faf_netcore_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/netcore/NetCoreTests.cpp"
@@ -640,12 +643,14 @@ file(GLOB _faf_container_test_sources "${PROJECT_SOURCE_DIR}/tests/containers/*.
 add_executable(faf_container_tests EXCLUDE_FROM_ALL ${_faf_container_test_sources})
 target_link_libraries(faf_container_tests PRIVATE faf_sim gtest_main)
 target_link_options(faf_container_tests PRIVATE ${FAF_LINK_ALL_ERRORS})
+faf_precompile(faf_container_tests)
 add_test(NAME containers COMMAND faf_container_tests)
 
 file(GLOB _faf_reflection_test_sources "${PROJECT_SOURCE_DIR}/tests/reflection/*.cpp")
 add_executable(faf_reflection_tests EXCLUDE_FROM_ALL ${_faf_reflection_test_sources})
 target_link_libraries(faf_reflection_tests PRIVATE faf_sim gtest_main)
 target_link_options(faf_reflection_tests PRIVATE ${FAF_LINK_ALL_ERRORS})
+faf_precompile(faf_reflection_tests STD)
 add_test(NAME reflection COMMAND faf_reflection_tests)
 
 # Recorded games played back by headless (tests/replay/ReplayPlaybackTests.cpp); skipped without FAF_REPLAY_DATA.
@@ -665,6 +670,7 @@ file(GLOB _faf_lua_test_sources "${PROJECT_SOURCE_DIR}/tests/lua/Lua*.cpp")
 add_executable(faf_lua_tests EXCLUDE_FROM_ALL ${_faf_lua_test_sources})
 target_link_libraries(faf_lua_tests PRIVATE faf_sim gtest_main)
 target_link_options(faf_lua_tests PRIVATE ${FAF_LINK_ALL_ERRORS})
+faf_precompile(faf_lua_tests)
 add_test(NAME lua COMMAND faf_lua_tests)
 
 # The startup helpers' path tests (tests/startup), as Windows runs them: faf_sim compiles

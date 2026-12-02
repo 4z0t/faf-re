@@ -36,6 +36,8 @@ endif()
 # zlib and zstd: the replay vault's .fafreplay files (FafReplay.cpp).
 target_link_libraries(faf_online PRIVATE faf_codegen zlib123 faf_zstd)
 set_target_properties(faf_online PROPERTIES FOLDER "net")
+include(FafPrecompiledHeaders)
+faf_precompile(faf_online STD)
 
 # faf-online-probe: signs in to FAF's lobby and prints what it sees (WP2's check, local stacks and the live server).
 add_executable(faf_online_probe EXCLUDE_FROM_ALL probe/ProbeMain.cpp)

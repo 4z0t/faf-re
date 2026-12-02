@@ -61,3 +61,8 @@ target_sources(faf_editor PRIVATE "${_faf_embed_dir}/EmbeddedFiles.rc")
 set_source_files_properties("${_faf_embed_dir}/EmbeddedFiles.rc" PROPERTIES
   OBJECT_DEPENDS "${_faf_embed_dir}/dxc.tar.zst")
 add_dependencies(faf_editor faf_dxc_pack)
+
+# EdUiQa.cpp defines IMGUI_ENABLE_TEST_ENGINE before including imgui.h.
+set_property(SOURCE ui/EdUiQa.cpp PROPERTY SKIP_PRECOMPILE_HEADERS ON)
+include(FafPrecompiledHeaders)
+faf_precompile(faf_editor EDITOR)
