@@ -2685,6 +2685,7 @@ function Launcher:Join(game, password)
             { kind = 'join', uid = game.uid, password = password or '', mod = game.featuredMod })
         if not ok then
             self.lastError = why
+            LOG('LAUNCHER: joining game ' .. tostring(game.uid) .. ' on ' .. game.featuredMod .. ' refused: ' .. tostring(why))
             self:Refresh()
         end
         return
@@ -2699,6 +2700,7 @@ function Launcher:Join(game, password)
         LOG('LAUNCHER: joining game ' .. game.uid)
     else
         self.lastError = 'Could not join: ' .. tostring(why)
+        LOG('LAUNCHER: joining game ' .. tostring(game.uid) .. ' refused: ' .. tostring(why))
     end
     self:Refresh()
 end
