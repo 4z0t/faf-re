@@ -156,14 +156,10 @@ function Build(launcher, page)
     view.note.Top:Set(function() return area.Top() + Scale(8) end)
     view.loader = Theme.Loader(area)
     LayoutHelpers.AtCenterIn(view.loader, area)
-    Theme.HitArea(area, function(self, event)
-        if event.Type == 'WheelRotation' then
-            view.top = math.max(0, view.top + (event.WheelRotation > 0 and -1 or 1))
-            view:Paint()
-            return true
-        end
-        return false
-    end).Depth:Set(function() return area.Depth() - 1 end)
+    Theme.WheelArea(area, function(up)
+        view.top = math.max(0, view.top + (up and -1 or 1))
+        view:Paint()
+    end)
 
     -- The card: picture, name, role and what it is; the numbers; weapons; abilities.
     local x = 24

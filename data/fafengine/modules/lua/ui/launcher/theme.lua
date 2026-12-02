@@ -455,6 +455,25 @@ function HitArea(under, handler)
     return area
 end
 
+--- Scrolls a list with the wheel wherever the mouse is over it: onWheel(up) once a notch, up toward the list's top.
+--- The wheel over a row's control goes to that control and then up through its parents, so the list's container
+--- `area` takes it there itself (#521); a clear area under the rows takes it in the gaps, where nothing else is hit,
+--- and passes it on to `area`. A control that uses the wheel itself returns true for it and keeps it.
+function WheelArea(area, onWheel)
+    area.HandleEvent = function(self, event)
+        if event.Type == 'WheelRotation' then
+            onWheel(event.WheelRotation > 0)
+            return true
+        end
+        return false
+    end
+    local gaps = HitArea(area, function(self, event)
+        return false
+    end)
+    gaps.Depth:Set(function() return area.Depth() - 1 end) -- under the rows' own controls
+    return gaps
+end
+
 function ClickSound()
     PlaySound(Sound({ Cue = 'UI_Menu_MouseDown_Sml', Bank = 'Interface' }))
 end

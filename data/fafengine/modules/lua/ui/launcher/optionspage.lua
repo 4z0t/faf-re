@@ -186,15 +186,11 @@ function Build(launcher, page)
     area.Height:Set(function() return area.Bottom() - area.Top() end)
     view.area = area
     view.mark = Widgets.ScrollMark(area, view)
-    Theme.HitArea(area, function(self, event)
-        if event.Type == 'WheelRotation' then
-            local step = event.WheelRotation > 0 and -3 or 3
-            view.top = math.max(1, math.min(view.top + step, math.max(1, table.getn(view.entries) - view:Shown() + 1)))
-            view:Paint()
-            return true
-        end
-        return false
-    end).Depth:Set(function() return area.Depth() - 1 end) -- under the rows' own controls
+    Theme.WheelArea(area, function(up)
+        local step = up and -3 or 3
+        view.top = math.max(1, math.min(view.top + step, math.max(1, table.getn(view.entries) - view:Shown() + 1)))
+        view:Paint()
+    end)
     view.help = Theme.Paragraph(page, 13, C.muted)
     view.help.Left:Set(page.Left)
     view.help.Right:Set(page.Right)
@@ -491,10 +487,12 @@ function Build(launcher, page)
             elseif event.Type == 'MouseExit' then
                 if not row.dragging then
                     row.SetHover(0)
+                    row.wheelHeld = false
                 end
             elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
                 -- The mouse stays with the slider until the button is let go, wherever it moves meanwhile.
                 row.dragging = true
+                row.wheelHeld = true
                 row.SetHover(1.6)
                 AddInputCapture(self)
                 SliderAt(event.MouseX)
@@ -511,8 +509,11 @@ function Build(launcher, page)
                 local inside = event.MouseX >= self.Left() and event.MouseX <= self.Right() and
                     event.MouseY >= self.Top() and event.MouseY <= self.Bottom()
                 row.SetHover(inside and 1 or 0)
+                row.wheelHeld = inside
                 return true
-            elseif event.Type == 'WheelRotation' then
+            elseif event.Type == 'WheelRotation' and (row.dragging or row.wheelHeld) then
+                -- Only a slider just clicked, until the mouse leaves it: else the wheel scrolls the list, which a
+                -- slider under the mouse would stop and change by surprise (#521).
                 local custom = item.custom
                 local value = (view.pending[item.key] or custom.min) + (event.WheelRotation > 0 and 1 or -1) * SliderStep(item)
                 view:Set(item, math.max(custom.min, math.min(custom.max, value)))
@@ -562,6 +563,9 @@ function Build(launcher, page)
         for i = 1, shown do
             local row = Row(i)
             local entry = self.entries[self.top + i - 1]
+            if row.entry ~= entry then
+                row.wheelHeld = false -- a click armed the wheel for the option shown then, not this one
+            end
             row.entry = entry
             local kind = entry and entry.kind
             local item = entry and entry.item

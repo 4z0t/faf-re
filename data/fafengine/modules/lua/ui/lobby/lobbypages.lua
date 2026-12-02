@@ -103,14 +103,10 @@ local function Rows(page, area, build, paint)
             end
         end
     end
-    Theme.HitArea(area, function(self, event)
-        if event.Type == 'WheelRotation' then
-            page.top = page.top + (event.WheelRotation > 0 and -3 or 3)
-            page:PaintRows()
-            return true
-        end
-        return false
-    end).Depth:Set(function() return area.Depth() - 1 end)
+    Theme.WheelArea(area, function(up)
+        page.top = page.top + (up and -3 or 3)
+        page:PaintRows()
+    end)
 end
 
 ------------------------------------------------------------------------------------------------------------------------

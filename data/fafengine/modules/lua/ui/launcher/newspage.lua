@@ -260,13 +260,9 @@ function Build(launcher, page)
     view.note.Top:Set(function() return area.Top() + Scale(8) end)
     view.loader = Theme.Loader(area)
     LayoutHelpers.AtCenterIn(view.loader, area)
-    Theme.HitArea(area, function(self, event)
-        if event.Type == 'WheelRotation' then
-            view:Scroll(event.WheelRotation > 0 and -1 or 1)
-            return true
-        end
-        return false
-    end).Depth:Set(function() return area.Depth() - 1 end)
+    Theme.WheelArea(area, function(up)
+        view:Scroll(up and -1 or 1)
+    end)
     view.moreButton = Theme.Button(area, 'Load more', function() view:Load() end, 'secondary',
         { icon = 'chevronDown', width = 180, height = 32 })
     LayoutHelpers.AtHorizontalCenterIn(view.moreButton, area)
