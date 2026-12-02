@@ -462,7 +462,7 @@ namespace
       std::string state;
     };
     std::shared_ptr<PageOpen> pageOpen = std::make_shared<PageOpen>();
-    std::string realInit; ///< the command line's /init: the game files this process has mounted
+    std::string realInit; ///< the init file the game loaded (/init's, resolved): the game files it has mounted
 
     MatchState match = MatchState::Idle;
     std::string matchMessage;
@@ -511,7 +511,11 @@ namespace
                 .c_str());
       fa::vector<fa::string> init;
       if (moho::CFG_GetArgOption("/init", 1, &init) && !init.empty()) {
-        realInit = init[0].c_str();
+        // The file the game loaded, not the bare name: the x64 exe in bin_x64 finds `/init init_faf.lua` in FAF's
+        // bin folder beside it (DISK_SetupDataAndSearchPaths), and every featured mod's init file, fa_path.lua and
+        // the replays folder are looked up from there (#518).
+        const std::filesystem::path loaded = moho::DISK_GetDataPathScriptFile();
+        realInit = loaded.empty() ? std::string(init[0].c_str()) : loaded.string();
       } else {
         // Started without /init (the exe run directly): the init file the default data-path script ran.
         realInit = InitFromDataPathScript();

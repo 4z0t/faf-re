@@ -282,7 +282,8 @@ function Build(launcher, page)
             visibility = 'public' })
         self.statusText = ok and ('Hosting ' .. mission.name .. '...') or tostring(why)
         self.statusColor = ok and C.accent or C.bad
-        LOG('LAUNCHER: co-op: host ' .. mission.name .. ' (' .. mission.folder .. '): ' .. tostring(ok))
+        LOG('LAUNCHER: co-op: host ' .. mission.name .. ' (' .. mission.folder .. '): ' .. tostring(ok) ..
+            (ok and '' or (', ' .. tostring(why))))
         self:Paint()
     end
 

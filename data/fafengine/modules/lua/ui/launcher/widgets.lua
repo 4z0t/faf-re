@@ -18,8 +18,24 @@ function LocalScenario(map)
     local key = string.lower(map)
     if scenarios[key] == nil then
         local path = '/maps/' .. key .. '/' .. key .. '_scenario.lua'
+        if not DiskGetFileInfo(path) then
+            -- A vault map keeps its version only in the folder's name (scca_coop_e01.v0021/SCCA_Coop_E01_scenario.lua):
+            -- the scenario named after the folder without it, else the folder's only one.
+            local base = string.gsub(key, '%.v%d+$', '')
+            local files = DiskFindFiles('/maps/' .. key, '*_scenario.lua') or {}
+            path = nil
+            for _, file in files do
+                if string.lower(file) == '/maps/' .. key .. '/' .. base .. '_scenario.lua' then
+                    path = file
+                    break
+                end
+            end
+            if not path and table.getn(files) == 1 then
+                path = files[1]
+            end
+        end
         local found = false
-        if DiskGetFileInfo(path) then
+        if path and DiskGetFileInfo(path) then
             local ok, scenario = pcall(import('/lua/ui/maputil.lua').LoadScenario, path)
             found = ok and scenario or false
         end
