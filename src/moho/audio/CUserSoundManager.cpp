@@ -1196,7 +1196,8 @@ namespace moho
     if (worldCamera == nullptr) {
       return;
     }
-    if (mCurrentCameraDistanceMetric > kEntityLoopListenerCutoff) {
+    // Engine addition: with snd_DistantSounds on, loops start at any zoom (the LOS check still applies).
+    if (snd_DistantSounds <= 0.0f && mCurrentCameraDistanceMetric > kEntityLoopListenerCutoff) {
       return;
     }
 
@@ -1904,7 +1905,8 @@ namespace moho
       return EFilterType::MissingParams;
     }
 
-    if (snd_CheckDistance && params->mLodCutoff != nullptr) {
+    // Engine addition: with snd_DistantSounds on, no sound is culled by the camera's zoom.
+    if (snd_DistantSounds <= 0.0f && snd_CheckDistance && params->mLodCutoff != nullptr) {
       const float lodCutoff = SND_GetGlobalFloat(params->mLodCutoff->mState);
       if (lodCutoff > -1.0f && mCurrentCameraDistanceMetric > lodCutoff) {
         return EFilterType::DistanceCulled;

@@ -797,5 +797,26 @@ namespace moho
    */
   [[nodiscard]] std::uint32_t SND_MuteTransitions();
 
+  /**
+   * Engine addition: minimum distance-attenuation gain in [0.0, 1.0] for 3D sounds.
+   * When > 0.0, 3D sounds outside the camera LOD cutoff remain audible (still gated
+   * by LOS/fog-of-war) with attenuation floored at this value; 0.0 restores retail culling.
+   */
+  extern float snd_DistantSounds;
+
+  /**
+   * Engine addition: computes the distance attenuation multiplier in [minGain, 1.0]
+   * used when `snd_DistantSounds` > 0.
+   */
+  [[nodiscard]] float SND_ComputeDistantSoundGain(float distance, float minGain);
+
+  /**
+   * Address: 0x004D82A0 (FUN_004D82A0, func_ApplySettingsToCue)
+   *
+   * Applies X3DAudio DSP settings to `cue`. Engine addition: when `distantSoundMinGain` > 0,
+   * the matrix is scaled by `SND_ComputeDistantSoundGain` and XACT `Distance` is set to 0.
+   */
+  int SND_Apply3DSettingsToCue(const Audio3DDspSettings* settings, IXACTCue* cue, float distantSoundMinGain);
+
   static_assert(sizeof(AudioEngine) == sizeof(void*), "AudioEngine size must be pointer-sized");
 } // namespace moho

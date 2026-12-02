@@ -1341,3 +1341,53 @@ do
         end
     end
 end
+
+-- Distant 3D sounds (`snd_DistantSounds`): 3D sounds stay audible at any zoom, still only where the
+-- player has explored (`snd_CheckLOS`), fading to the chosen level at a distance; 0 keeps the original.
+-- Local audio only. Older executables must neither show this option nor receive an unknown command
+-- when preferences are applied at startup.
+do
+    local command = 'snd_DistantSounds'
+    local function Supported()
+        local kind = type(ConTextMatches)
+        if kind ~= 'function' and kind ~= 'cfunction' then
+            return false
+        end
+        local ok, matches = pcall(ConTextMatches, command)
+        if not ok or type(matches) ~= 'table' then
+            return false
+        end
+        for _, name in ipairs(matches) do
+            if name == command then
+                return true
+            end
+        end
+        return false
+    end
+
+    local sound = options and options.sound
+    if Supported() and sound and sound.items and not HasOptionKey(sound.items, 'snd_DistantSounds') then
+        table.insert(sound.items, {
+            title = "<LOC options_distant_sounds_title>Distant 3D Sounds Min Volume",
+            tip = "Keeps battle sounds audible when the camera is zoomed out or far away, in areas you have explored. "
+                .. "Sounds play at full volume up close and fade to this level at a distance, in place of each sound's own fade. "
+                .. "0: the original game's fades, and sounds beyond the camera's range are not played.",
+            key = 'snd_DistantSounds',
+            type = 'slider',
+            default = 0,
+            set = function(key, value, startup)
+                -- A missing or malformed preference takes the default (off).
+                value = tonumber(value) or 0
+                if value < 0 or value > 100 then
+                    value = 0
+                end
+                ConExecute(command .. " " .. tostring(value / 100))
+            end,
+            custom = {
+                min = 0,
+                max = 100,
+                inc = 5,
+            },
+        })
+    end
+end

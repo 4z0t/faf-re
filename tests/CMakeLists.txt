@@ -606,7 +606,7 @@ set_tests_properties(editor_texture_bake PROPERTIES LABELS "Editor")
 
 # Engine addition: the cue AudioEngine::Play hands out, which outlives a rebuild of the XACT engine
 # on a new sound output (src/moho/audio/RecoverableCue.h). Fake XACT cues and banks; no audio device.
-add_executable(faf_audio_tests EXCLUDE_FROM_ALL audio/AudioCueRecoveryTests.cpp)
+add_executable(faf_audio_tests EXCLUDE_FROM_ALL audio/AudioCueRecoveryTests.cpp audio/DistantSoundsTests.cpp)
 target_include_directories(faf_audio_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(faf_audio_tests PRIVATE faf_engine gtest_main)
 set_target_properties(faf_audio_tests PROPERTIES FOLDER "Tests/Audio")
