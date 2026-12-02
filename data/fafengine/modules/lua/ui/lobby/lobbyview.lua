@@ -1010,14 +1010,57 @@ function LobbyView:AddChat(name, text, color)
     self:PaintChat()
 end
 
+local kChatTop = 30 -- the first chat line, under the panel's caption
+local kChatLine = 18
+local kChatMaxRows = 200 -- as many as the chat keeps
+
+--- The top of chat line `i`.
+function LobbyView:ChatRowTop(i)
+    return self.chatPanel.Top() + Scale(kChatTop + (i - 1) * kChatLine)
+end
+
+--- How many chat lines fit above the input field now (fewer when a bigger map adds player rows, more in a taller
+--- window).
+function LobbyView:ChatFit()
+    local fit = 0
+    while fit < kChatMaxRows and self:ChatRowTop(fit + 1) + Scale(kChatLine) <= self.chatField.Top() do
+        fit = fit + 1
+    end
+    return fit
+end
+
+--- Chat line `i`'s two cells, made the first time the panel has room for it: the panel's height isn't known yet
+--- when the view is built, so rows made then from it could be a single one (#520).
+function LobbyView:ChatRow(i)
+    local row = self.chatRows[i]
+    if row then
+        return row
+    end
+    local chat = self.chatPanel
+    local nameCell = Theme.Text(chat, '', 12, C.accent, true)
+    LayoutHelpers.AtLeftIn(nameCell, chat, 14)
+    nameCell.Top:Set(function() return self:ChatRowTop(i) end)
+    local textCell = Theme.Cell(chat, 12, C.text)
+    textCell.Left:Set(function() return nameCell.Right() + Scale(8) end)
+    textCell.Right:Set(function() return chat.Right() - Scale(14) end)
+    textCell.Top:Set(nameCell.Top)
+    if chat:IsHidden() then
+        -- A new control draws although its page is hidden (classic view): it shows with the page (Theme.SetVisible).
+        nameCell:Hide()
+        textCell:Hide()
+    end
+    row = { name = nameCell, text = textCell }
+    self.chatRows[i] = row
+    return row
+end
+
 function LobbyView:PaintChat()
     local count = table.getn(self.chat)
-    -- The lines above the input field (fewer when a bigger map adds player rows).
-    local fit = 0
-    for _, row in self.chatRows do
-        if row.name.Top() + Scale(18) <= self.chatField.Top() then
-            fit = fit + 1
-        end
+    -- The lines above the input field.
+    local fit = self:ChatFit()
+    self.chatFit = fit
+    for i = 1, fit do
+        self:ChatRow(i)
     end
     for i, loopRow in self.chatRows do
         -- Lua 5.0 keeps one loop variable for every pass: the closure below needs its own copy.
@@ -1229,19 +1272,10 @@ function LobbyView:Build()
         return true
     end
     self.chatField = field
+    self.chatPanel = chat
     self.chat = {}
-    self.chatRows = {}
-    local chatTop = 30
-    local chatHeight = LayoutHelpers.InvScaleNumber(chat.Height()) - chatTop - 50
-    for i = 1, math.max(1, math.floor(chatHeight / 18)) do
-        local nameCell = Theme.Text(chat, '', 12, C.accent, true)
-        LayoutHelpers.AtLeftTopIn(nameCell, chat, 14, chatTop + (i - 1) * 18)
-        local textCell = Theme.Cell(chat, 12, C.text)
-        textCell.Left:Set(function() return nameCell.Right() + Scale(8) end)
-        textCell.Right:Set(function() return chat.Right() - Scale(14) end)
-        textCell.Top:Set(nameCell.Top)
-        self.chatRows[i] = { name = nameCell, text = textCell }
-    end
+    self.chatRows = {} -- made as the panel has room for them (ChatRow)
+    self.chatFit = 0
 
     -- Right: map, mods and restrictions, options, observers, then ready and launch.
     self.mapSize = math.max(120, math.min(180, math.floor(LayoutHelpers.InvScaleNumber(rightCol.Width()) * 0.34)))
@@ -1503,6 +1537,10 @@ function LobbyView:Refresh()
         return
     end
     local ok, err = pcall(function()
+        -- The chat's room changes with the window and the map's player rows: as many lines as fit now.
+        if self:ChatFit() ~= self.chatFit then
+            self:PaintChat()
+        end
         local api = self.api
         local info = api.GameInfo()
         if not info or not info.PlayerOptions or not info.PlayerOptions.pairs then
